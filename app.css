@@ -117,11 +117,16 @@ kbd{font:inherit;font-size:12px;font-weight:500;line-height:1;padding:4px 7px;bo
 .chips select{width:auto;min-height:32px;padding:4px 30px 4px 10px;font-size:14px}
 
 /* sync status */
-.sync{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);white-space:nowrap}
-.sync::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--subtle)}
-.sync[data-k=ok]::before{background:var(--ok)}
-.sync[data-k=warn]{color:var(--warnInk)}
-.sync[data-k=warn]::before{background:#e0a800}
+.sync{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:500;color:var(--muted);white-space:nowrap;min-height:28px;padding:0 10px 0 8px;border-radius:99px;cursor:default}
+.sync .i{width:15px;height:15px;stroke-width:2.4}
+.sync .dot{width:7px;height:7px;margin:0 4px;border-radius:50%;background:var(--subtle)}
+.sync[data-k=ok]{color:var(--ink)}
+.sync[data-k=ok] .i{color:var(--ok)}
+.sync[data-k=wait] .dot{background:var(--brand);animation:syncPulse 1s ease-in-out infinite}
+.sync[data-k=warn]{background:var(--warnBg);color:var(--warnInk)}
+.sync[data-k=err]{background:var(--dangerSoft);color:var(--danger)}
+@keyframes syncPulse{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.sync[data-k=wait] .dot{animation:none}}
 
 /* menus */
 .menu{position:relative;display:inline-block}
@@ -175,7 +180,7 @@ details.fold:not([open]){gap:0}
 .onboard{max-width:680px;margin:24px auto;gap:16px;padding:28px}
 .onboard h2{font-size:28px;letter-spacing:-.02em}
 @media(max-width:980px){.tw-top{padding:10px 16px 0;gap:8px 16px}.tabs{order:3;width:calc(100% + 32px);margin:0 -16px;padding:2px 16px 8px}.tw-main{padding:20px 16px 48px}.tw-right{gap:10px}}
-@media(max-width:600px){.brand small,.tw-right .sync{display:none}.split>.btn .lbl{display:none}.tw-right select{min-width:0;max-width:150px}}
+@media(max-width:600px){.brand small,.sync[data-k=ok] .lbl,.sync[data-k=local] .lbl{display:none}.sync[data-k=ok],.sync[data-k=local]{padding:0 4px}.split>.btn .lbl{display:none}.tw-right select{min-width:0;max-width:150px}}
 @media(pointer:coarse){input,select,textarea{font-size:16px;min-height:44px}.btn{min-height:44px}.btn.icon{width:44px}.btn.small{min-height:38px}.btn.small.icon{width:38px}.seg button{min-height:38px}.mi{min-height:44px}.chipbtn,.kchip{min-height:38px}.ic{min-width:38px;min-height:38px}}
 
 /* ---------- rooms (shared) ---------- */

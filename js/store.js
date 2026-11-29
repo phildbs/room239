@@ -16,12 +16,24 @@ export const S = {
   empty: false,             // no config saved yet -> onboarding
   readOnly: false,
   stale: false,             // cloud unreachable for a while
+  saving: 0,                // changes not yet confirmed by the server (cloud / firebase)
+  savedAt: 0,               // when the server last confirmed a change
+  saveFailed: false,        // the last change was refused for a reason other than being offline
+  offline: typeof navigator !== 'undefined' && navigator.onLine === false,
   config: null, classes: {}, rooms: {}, live: defaultLive(),
 };
 
 const subs = new Set();
 let timer = 0, wiping = false;
 export function onChange(fn) { subs.add(fn); return () => subs.delete(fn); }
+// Save status has its own channel so "Saving… / Saved" updates don't redraw every tab.
+const statusSubs = new Set();
+export function onStatus(fn) { statusSubs.add(fn); return () => statusSubs.delete(fn); }
+function notifyStatus() { statusSubs.forEach(f => { try { f(S); } catch (e) { console.error(e); } }); }
+if (typeof window !== 'undefined') {
+  const net = () => { S.offline = navigator.onLine === false; notifyStatus(); if (!S.offline) [...pending.keys()].forEach(flush); };
+  window.addEventListener('online', net); window.addEventListener('offline', net);
+}
 function notify() {
   if (timer) return;
   timer = setTimeout(() => {
@@ -54,6 +66,8 @@ function applyDoc(path, data) {
 // ---------- writes: one at a time per doc, coalesced ----------
 const pending = new Map(); // path -> latest data (null = delete)
 const inflight = new Set();
+const remote = () => S.mode === 'cloud' || S.mode === 'firebase';
+function countUnsaved() { S.saving = remote() ? new Set([...pending.keys(), ...inflight]).size : 0; notifyStatus(); }
 let db = null, room = null, fb = null;
 
 function localAll() { try { return JSON.parse(localStorage.getItem(LOCAL) || '{}'); } catch (e) { return {}; } }
@@ -69,28 +83,34 @@ async function flush(path) {
   inflight.add(path);
   const data = pending.get(path);
   pending.delete(path);
+  let retryLater = false;
   try {
     if (S.mode === 'cloud' && db) {
       const ref = db.doc(path);
       if (data == null) await ref.delete(); else await ref.set(data);
+      S.savedAt = Date.now(); S.saveFailed = false;
     } else if (S.mode === 'firebase' && fb) {
       const ref = fb.doc(fb.db, path);
       if (data == null) await fb.deleteDoc(ref); else await fb.setDoc(ref, data);
+      S.savedAt = Date.now(); S.saveFailed = false;
     } else {
       localWrite(path, data);
     }
   } catch (e) {
     if ((e?.code === 'invalid_argument' && S.mode === 'cloud') || e?.code === 'permission-denied') { S.readOnly = true; notify(); }
-    else if (e?.code === 'unavailable') { if (!pending.has(path)) pending.set(path, data); setTimeout(() => flush(path), 800 + Math.random() * 800); }
+    else if (e?.code === 'unavailable') { if (!pending.has(path)) pending.set(path, data); retryLater = true; setTimeout(() => flush(path), 800 + Math.random() * 800); }
+    else S.saveFailed = true;
     console.warn('write failed', path, e?.code || e);
   } finally {
     inflight.delete(path);
-    if (pending.has(path)) flush(path);
+    countUnsaved();
+    if (pending.has(path) && !retryLater) flush(path);
   }
 }
 
 function write(path, data) {
   pending.set(path, data == null ? null : clone(data));
+  countUnsaved();
   flush(path);
 }
 

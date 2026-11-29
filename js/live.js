@@ -160,7 +160,7 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
       <button class="mi" data-pick="auto" role="menuitemradio" aria-checked="${auto}">${icon('calendar')}<span class="mtx">Follow the bell schedule<small>Changes class when the period changes</small></span>${icon('check', 'tick')}</button>
       <div class="msep"></div>` + sortedClasses().map(([id, c]) => `<button class="mi" data-pick="${esc(id)}" role="menuitemradio" aria-checked="${!auto && id === cid()}">${esc(c.name || 'Class')}${icon('check', 'tick')}</button>`).join('');
     if (pop.dataset.h !== items) { pop.innerHTML = items; pop.dataset.h = items; }
-    if (status) { const s = $('#lvSync'); status(s); s.hidden = s.dataset.k === 'ok'; }
+    if (status) { const s = $('#lvSync'); status(s); s.hidden = false; }
   }
 
   function render() {
