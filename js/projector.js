@@ -19,6 +19,7 @@ export function mountProjector(root) {
     <div class="pj-banner" id="pjBanner" hidden></div>
     <main class="pj-main" id="pjMain">
       <section class="pj-chart" id="pjChart"><div class="room pj-room" id="pjRoom"></div></section>
+      <section class="pj-groups" id="pjGroups" hidden></section>
       <aside class="pj-side" id="pjSide">
         <div class="pj-card pj-timer" id="pjTimer"><div class="pj-tlabel" id="pjTLabel">Timer</div><div class="pj-tval" id="pjTVal">5:00</div><div class="pj-tbar"><i id="pjTBar"></i></div></div>
         <div class="pj-card pj-agenda" id="pjAgenda"></div>
@@ -94,10 +95,18 @@ export function mountProjector(root) {
       el('pjAgenda').innerHTML = `<h2>${esc(ag.title || 'Today')}</h2><ul>${items.map(it => `<li class="${it.done ? 'done' : ''} ${it.indent ? 'ind' : ''}"><button class="pj-check" data-ag="${esc(it.id)}" aria-pressed="${!!it.done}" aria-label="Mark done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span>${mdInline(it.text)}</span></li>`).join('')}</ul>`;
     }
     el('pjTimer').hidden = w.timer === false;
-    const showChart = w.chart !== false;
+    // random groups take the seating chart's place while they're on
+    const gr = live.groups, showGroups = !!(gr?.show && gr.cls === cid && (gr.list || []).length);
+    el('pjGroups').hidden = !showGroups;
+    if (showGroups) {
+      const nm = displayNames(cls.students || [], st.names || 'nick');
+      const html = `<ol style="--gn:${gr.list.length}">${gr.list.map((g, i) => `<li><h2>Group ${i + 1}</h2><ul>${g.filter(id => nm[id]).map(id => `<li>${esc(nm[id])}</li>`).join('')}</ul></li>`).join('')}</ol>`;
+      if (el('pjGroups').dataset.h !== html) { el('pjGroups').innerHTML = html; el('pjGroups').dataset.h = html; }
+    }
+    const showChart = w.chart !== false && !showGroups;
     el('pjChart').hidden = !showChart;
     el('pjSide').hidden = !showAgenda && w.timer === false;
-    pj.classList.toggle('no-chart', !showChart);
+    pj.classList.toggle('no-chart', !showChart && !showGroups);
 
     // fairness chip
     const { left, total } = leftThisRound(cls);

@@ -1,17 +1,23 @@
 // Live controls: the teacher dashboard ("Live" tab) and the phone remote (#remote).
 // One switch per thing on the projector, sitting next to that thing's content.
-import { S, onChange, patchClass } from './store.js';
+import { S, onChange, patchClass, patchConfig } from './store.js';
 import { savePlan, savePlanSoon, savePlanNow } from './planner.js';
-import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf, toMin, keyName, classColor, todayStr, planOf, noteDay, lastNote, fromDs, agendaFor, editAgenda } from './util.js';
+import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf, toMin, keyName, classColor, todayStr, planOf, noteDay, lastNote, fromDs, agendaFor, editAgenda, TILES, DEFAULT_LAYOUT, normLayout } from './util.js';
 import * as A from './actions.js';
 import { icon, confirmTap, flashLabel } from './ui.js';
 
 const PRESETS = [1, 3, 5, 10, 15];
 const plain = s => String(s || '').replace(/\*\*|__|\*/g, '').replace(/\s+/g, ' ').trim();
+// Shown in the "Add a tile" tray while arranging.
+const TILE_DESC = {
+  call: 'Pick a student at random', timer: 'Countdown or stopwatch. A running timer stays on the projector.',
+  notes: 'Your notes for this class', screen: 'Switches for what the projector shows',
+  att: 'Mark who is absent', groups: 'Split the class into random groups', peek: 'The next agenda item, to tick off quickly',
+};
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export function mountLive(root, { remote = false, status = null, workspaceUrl = '', openPlanner = null } = {}) {
-  const open = { banner: false, agenda: true, att: false, call: true, timer: true, screen: true, notes: true };
+  const open = { banner: false, agenda: true, att: false, call: true, timer: true, screen: true, notes: true, groups: true };
   try { Object.assign(open, JSON.parse(localStorage.getItem('room239-live-open') || '{}')); } catch (e) {}
   const saveOpen = () => { try { localStorage.setItem('room239-live-open', JSON.stringify(open)); } catch (e) {} };
 
@@ -33,9 +39,15 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
     <div class="blank-note" id="lvBlankNote" role="status" hidden>${icon('eyeOff')}<span>The projector is blank.</span><button class="btn small" id="lvUnblank">Show screen</button></div>
     <ol class="day" id="lvBlocks" aria-label="Today's blocks" hidden></ol>
 
+    <div class="arr-bar" id="lvArrBar" data-rt="live" hidden>
+      <div class="arr-tx"><b>Arrange tiles</b><span class="hint">Drag a tile by its handle or use the arrows. ✕ hides it. ${remote ? 'This is the layout for phones.' : 'This layout is the same on every computer.'}</span></div>
+      <details class="menu"><summary class="btn icon quiet" aria-label="More layout options">${icon('more')}</summary>
+        <div class="menu-pop"><button class="mi" id="lvArrReset" data-keep>${icon('reset')}Go back to the standard layout</button></div></details>
+      <button class="btn go" id="lvArrDone">${icon('check')}Done</button>
+    </div>
     <div class="dash-grid">
-      <div class="dash-col">
-        <section class="card call" data-rt="live" data-fold="call" aria-label="Cold call">
+      <div class="dash-col" id="lvCol0">
+        <section class="card call" data-tile="call" data-rt="live" data-fold="call" aria-label="Cold call">
           <div class="card-head">${tg('call', 'Cold call', 'lvCallSum')}<span class="sub rm-only" id="lvLeftR"></span>
             <details class="menu"><summary class="ic" aria-label="More cold call options">${icon('more')}</summary>
               <div class="menu-pop"><button class="mi" id="lvRound" data-keep>${icon('reset')}Start a new round</button></div></details>
@@ -51,7 +63,7 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
           <div class="prog" id="lvProg"><span id="lvLeft"></span><div class="bar"><i id="lvBar"></i></div></div>
         </section>
 
-        <section class="card timer" data-rt="live" data-fold="timer" aria-label="Timer">
+        <section class="card timer" data-tile="timer" data-rt="live" data-fold="timer" aria-label="Timer">
           <div class="card-head">${tg('timer', 'Timer', 'lvTimerSum')}
             <details class="menu"><summary class="menu-tx"><span id="lvModeTx">Countdown</span>${icon('chev')}</summary>
               <div class="menu-pop">
@@ -70,13 +82,13 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
           <form class="tcustom" id="lvCustom" hidden><input id="lvTMin" type="number" min="0.5" max="180" step="0.5" inputmode="decimal" placeholder="Minutes" aria-label="Minutes"><button class="btn" type="submit">Set</button><button class="btn quiet" type="button" id="lvCustomX">Cancel</button></form>
         </section>
 
-        <section class="card peek" data-rt="live" id="lvPeek" aria-label="Agenda">
+        <section class="card peek" data-tile="peek" data-rt="live" id="lvPeek" aria-label="Agenda">
           <div class="card-head"><span class="hint" id="lvPeekSum"></span><button class="btn ghost small" data-go="screen" data-open-agenda>Edit</button></div>
           <label class="peek-now"><input type="checkbox" class="ck" id="lvPeekCk"><span id="lvPeekTx"></span></label>
           <p class="peek-next" id="lvPeekNext"></p>
         </section>
 
-        <section class="card notes" data-rt="live" data-fold="notes" id="lvNotes" aria-label="Notes">
+        <section class="card notes" data-tile="notes" data-rt="live" data-fold="notes" id="lvNotes" aria-label="Notes">
           <div class="card-head">${tg('notes', 'Notes', 'lvNotesSum')}${openPlanner ? `<button class="btn ghost small" id="lvOpenPlanner">${icon('calendar')}Planner</button>` : ''}</div>
           <p class="hint" id="lvNotesFor"></p>
           <textarea id="lvNote" rows="4" placeholder="Plans and reminders for this class…" aria-label="Notes for this class"></textarea>
@@ -85,8 +97,8 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
         </section>
       </div>
 
-      <div class="dash-col">
-        <section class="card screen" data-rt="screen" data-fold="screen" aria-label="On the projector">
+      <div class="dash-col" id="lvCol1">
+        <section class="card screen" data-tile="screen" data-rt="screen" data-fold="screen" aria-label="On the projector">
           <div class="card-head">${tg('screen', 'On the projector', 'lvScreenSum')}<button class="btn small" id="lvBlack"></button></div>
           <ul class="els">
             <li class="el" data-el="chart"><div class="el-row"><span class="el-ico">${icon('grid')}</span><div class="el-tx"><b>Seating chart</b><span id="lvChartSub"></span></div><label class="sw"><input type="checkbox" data-show="chart" aria-label="Show the seating chart"></label></div></li>
@@ -99,12 +111,13 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
                 <form class="ag-add" id="lvAAdd">${icon('plus')}<input id="lvANew" placeholder="Add item" aria-label="New agenda item" enterkeyhint="done" autocomplete="off"></form>
                 <div class="ag-foot"><button class="btn quiet small" id="lvAUncheck" type="button">Uncheck all</button><button class="btn quiet small" id="lvAClear" type="button">Clear list</button></div>
               </div></li>
+            <li class="el" data-el="groups"><div class="el-row"><span class="el-ico">${icon('users')}</span><div class="el-tx"><b>Groups</b><span id="lvGroupsSub"></span></div><label class="sw"><input type="checkbox" data-show="groups" aria-label="Show the groups"></label></div></li>
             <li class="el" data-el="timer"><div class="el-row"><span class="el-ico">${icon('timer')}</span><div class="el-tx"><b>Timer</b><span id="lvTimerSub"></span></div><label class="sw"><input type="checkbox" data-show="timer" aria-label="Show the timer"></label></div></li>
           </ul>
           ${remote && workspaceUrl ? `<div><a class="btn quiet small" href="${esc(workspaceUrl)}" target="_blank" rel="noopener">${icon('external')}Open the full workspace</a></div>` : ''}
         </section>
 
-        <section class="card att-card" id="lvAttBox" data-rt="live students" aria-label="Attendance">
+        <section class="card att-card" data-tile="att" id="lvAttBox" data-rt="live students" aria-label="Attendance">
           <button class="att-head" id="lvAttHead" aria-expanded="false"><span class="el-ico">${icon('users')}</span><b>Attendance</b><span class="muted small" id="lvAttSum"></span>${icon('chev', 'chev')}</button>
           <div class="att-body">
             <p class="hint">Tap a name to mark them absent. Cold call skips them and saves their turn.</p>
@@ -112,8 +125,19 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
             <div><button class="btn quiet small" id="lvAllHere">Mark everyone here</button></div>
           </div>
         </section>
+
+        <section class="card groups" data-tile="groups" data-rt="live" data-fold="groups" aria-label="Random groups">
+          <div class="card-head">${tg('groups', 'Random groups', 'lvGrpSum')}</div>
+          <div class="grp-row"><span class="grp-l">People per group</span><div class="seg small" id="lvGrpSize">${[2, 3, 4, 5].map(n => `<button data-gs="${n}">${n}</button>`).join('')}</div>
+            <button class="btn soft" id="lvGrpGo">${icon('shuffle')}<span id="lvGrpGoTx">Make groups</span></button></div>
+          <ol class="grp-list" id="lvGrpList"></ol>
+          <div class="grp-foot" id="lvGrpFoot"><span class="hint" id="lvGrpNote"></span><button class="btn small ghost" id="lvGrpShow">${icon('monitor')}Show on the projector</button><button class="btn quiet small" id="lvGrpClear">Clear</button></div>
+        </section>
       </div>
     </div>
+
+    <section class="card arr-tray" id="lvTray" data-rt="live" hidden><h3>Add a tile</h3><div class="tray-list" id="lvTrayList"></div></section>
+    <div class="arr-open" id="lvArrOpen" data-rt="live"><button class="btn quiet small" id="lvArrange">${icon('grid')}Arrange tiles</button></div>
 
     <nav class="rtabs" aria-label="Remote sections">
       <button data-rtab="live" aria-selected="true">${icon('hand')}Live</button>
@@ -128,6 +152,8 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
   const focused = n => document.activeElement === n;
   const sortedClasses = () => Object.entries(S.classes).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || ''));
   let noteAt = null; // [classId, date] the Notes card is editing
+  let gSize = 0; // people per group
+  let arranging = false, dragTile = null, placeKey = '';
   let flash = 0, rt = 0, dragging = false, customOpen = false, focusNext = null;
   const say = msg => { const w = $('#lvWho'); w.textContent = msg; w.className = 'who msg'; flash = Date.now(); clearTimeout(say.t); say.t = setTimeout(render, 2600); };
 
@@ -258,10 +284,9 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
     // agenda peek (phone)
     const cur = items.find(i => !i.done);
     const nxt = cur ? items.slice(items.indexOf(cur) + 1).find(i => !i.done) : null;
-    $('#lvPeek').hidden = !items.length;
-    $('#lvPeekSum').textContent = `Agenda · ${done} of ${items.length} done`;
-    $('#lvPeekTx').textContent = cur ? plain(cur.text) : 'All done';
-    $('#lvPeekCk').checked = !cur; $('#lvPeekCk').disabled = !cur; $('#lvPeekCk').dataset.id = cur?.id || '';
+    $('#lvPeekSum').textContent = items.length ? `Agenda · ${done} of ${items.length} done` : 'Agenda';
+    $('#lvPeekTx').textContent = cur ? plain(cur.text) : items.length ? 'All done' : 'Nothing on the agenda yet';
+    $('#lvPeekCk').checked = !cur && !!items.length; $('#lvPeekCk').disabled = !cur; $('#lvPeekCk').dataset.id = cur?.id || '';
     $('#lvPeekNext').textContent = nxt ? `Then: ${plain(nxt.text)}` : '';
 
     // attendance
@@ -291,12 +316,31 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
       if (last) $('#lvNoteLast').innerHTML = `<b>Last time, ${esc(fromDs(last.ds).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}:</b> ${esc(last.text.trim().replace(/\s*\n\s*/g, ' · '))}`;
     } else { $('#lvNotesFor').textContent = 'No class yet'; $('#lvNote').value = ''; $('#lvNoteLast').hidden = true; }
 
+    // random groups
+    const gr = A.groupsFor(cls);
+    gSize = gSize || S.live.groups?.size || 3;
+    root.querySelectorAll('[data-gs]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.gs === gSize));
+    $('#lvGrpGoTx').textContent = gr ? 'Make new groups' : 'Make groups';
+    $('#lvGrpGo').disabled = !(cls?.students || []).length;
+    const grHTML = gr ? gr.list.map((g, i) => `<li><b>Group ${i + 1}</b><span>${g.map(id => byId[id] ? esc(shortName(byId[id])) : '').filter(Boolean).join(', ')}</span></li>`).join('') : '';
+    const gl = $('#lvGrpList'); if (gl.dataset.h !== grHTML) { gl.innerHTML = grHTML; gl.dataset.h = grHTML; }
+    gl.hidden = !gr;
+    $('#lvGrpFoot').hidden = !gr;
+    $('#lvGrpShow').hidden = !gr || gr.show;
+    $('#lvGrpNote').textContent = !gr ? '' : gr.show ? 'Showing on the projector' : abs.length ? `${plural(abs.length, 'absent student')} left out` : '';
+    const gIn = root.querySelector('[data-show=groups]');
+    gIn.checked = !!gr?.show; gIn.disabled = !gr;
+    gIn.closest('.el').classList.toggle('off', !gIn.checked);
+    $('#lvGroupsSub').textContent = gr ? `${plural(gr.list.length, 'group')}${gr.show ? ' · in place of the seating chart' : ''}` : 'Make groups first';
+    $('#lvGrpSum').textContent = gr ? `${plural(gr.list.length, 'group')}${gr.show ? ' · on the projector' : ''}` : '';
+
     // folded cards show a one-line summary
     const firstLine = t => (t || '').trim().split('\n')[0];
     $('#lvCallSum').textContent = !cls ? '' : rolling ? 'Rolling…' : spot ? who.textContent : total ? `${left} of ${total} left` : '';
-    const showing = [shown.chart && 'Seating chart', shown.banner && 'Banner', shown.agenda && 'Agenda', shown.timer && 'Timer'].filter(Boolean);
+    const showing = [gr?.show && 'Groups', shown.chart && !gr?.show && 'Seating chart', shown.banner && 'Banner', shown.agenda && 'Agenda', shown.timer && 'Timer'].filter(Boolean);
     $('#lvScreenSum').textContent = black ? 'Blank' : showing.join(', ') || 'Nothing showing';
     $('#lvNotesSum').textContent = firstLine(noteTx) || 'Nothing written';
+    placeTiles();
     root.querySelectorAll('[data-fold]').forEach(sec => {
       const k = sec.dataset.fold;
       sec.classList.toggle('folded', !open[k]);
@@ -396,6 +440,7 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
   root.querySelectorAll('[data-show]').forEach(i => i.addEventListener('change', e => {
     const k = e.target.dataset.show, on = e.target.checked;
     if (k === 'chart' || k === 'timer') { A.setWidget(k, on); return; }
+    if (k === 'groups') { A.showGroups(on); return; }
     editClass(c => {
       if (k === 'banner') c.banner = { ...(c.banner || {}), on };
       else c.agenda = { ...agendaFor(c), on };
@@ -488,6 +533,105 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
   });
   $('#lvAtt').addEventListener('click', e => { const b = e.target.closest('[data-sid]'); if (b) A.toggleAbsent(cid(), b.dataset.sid); });
   $('#lvAllHere').addEventListener('click', () => editClass(c => { c.absent = null; }));
+
+  // ---------- random groups ----------
+  $('#lvGrpSize').addEventListener('click', e => { const b = e.target.closest('[data-gs]'); if (!b) return; gSize = +b.dataset.gs; if (A.groupsFor(S.classes[cid()])) A.makeClassGroups(gSize); else render(); });
+  $('#lvGrpGo').addEventListener('click', () => A.makeClassGroups(gSize || 3));
+  $('#lvGrpShow').addEventListener('click', () => A.showGroups(true));
+  $('#lvGrpClear').addEventListener('click', e => confirmTap(e.currentTarget, 'Tap again to clear', () => A.clearGroups()));
+
+  // ---------- arranging the tiles (layout saved in settings, same on every device) ----------
+  const tileEl = id => root.querySelector(`[data-tile="${id}"]`);
+  const allTiles = () => [...root.querySelectorAll('[data-tile]')];
+  const colEls = () => remote ? [$('#lvCol0')] : [$('#lvCol0'), $('#lvCol1')];
+  const getLayout = () => normLayout(A.settings().layout);
+  const myCols = () => remote ? [getLayout().phone] : getLayout().desk;
+  const saveCols = cols => patchConfig(c => { c.settings = c.settings || {}; const l = normLayout(c.settings.layout); if (remote) l.phone = cols[0]; else l.desk = cols; c.settings.layout = l; });
+  const editCols = fn => { const cols = myCols().map(c => [...c]); fn(cols); saveCols(cols); };
+
+  // a bar shown on each tile while arranging
+  allTiles().forEach(t => {
+    const id = t.dataset.tile;
+    t.insertAdjacentHTML('afterbegin', `<div class="tile-bar"><button class="tile-grip" type="button" aria-label="Drag to move ${esc(TILES[id])}" title="Drag to move">${icon('grip')}</button><b>${esc(TILES[id])}</b>
+      <span class="tile-ops"><button class="ic" data-mv="up" type="button" aria-label="Move up" title="Move up">${icon('up')}</button><button class="ic" data-mv="down" type="button" aria-label="Move down" title="Move down">${icon('down')}</button>${remote ? '' : `<button class="ic" data-mv="swap" type="button" aria-label="Move to the other column" title="Move to the other column">${icon('swap')}</button>`}<button class="ic" data-mv="hide" type="button" aria-label="Hide ${esc(TILES[id])}" title="Hide">${icon('x')}</button></span></div>`);
+  });
+
+  function placeTiles() {
+    const cols = myCols(), inL = new Set(cols.flat());
+    const key = JSON.stringify(cols) + arranging;
+    if (dragTile || key === placeKey) return;
+    placeKey = key;
+    const ce = colEls();
+    // Move only what is out of place, so a box being typed in keeps its focus.
+    cols.forEach((ids, ci) => ids.forEach((id, i) => { const t = tileEl(id), at = ce[ci].children[i]; if (t && at !== t) ce[ci].insertBefore(t, at || null); }));
+    allTiles().forEach(t => {
+      const id = t.dataset.tile, on = inL.has(id);
+      if (!on && t.parentNode !== ce[ce.length - 1]) ce[ce.length - 1].appendChild(t);
+      t.classList.toggle('tile-out', !on);
+      if (remote) t.dataset.rt = [on && 'live', id === 'screen' && 'screen', id === 'att' && 'students'].filter(Boolean).join(' ') || 'none';
+      const ops = t.querySelector('.tile-ops'), ci = cols.findIndex(c => c.includes(id)), i = ci >= 0 ? cols[ci].indexOf(id) : -1;
+      ops.querySelector('[data-mv=up]').disabled = i <= 0;
+      ops.querySelector('[data-mv=down]').disabled = ci < 0 || i >= cols[ci].length - 1;
+    });
+    const out = Object.keys(TILES).filter(id => !inL.has(id));
+    $('#lvTrayList').innerHTML = out.map(id => `<button class="tray-add" data-add="${id}" type="button">${icon('plus')}<span><b>${esc(TILES[id])}</b><small>${esc(TILE_DESC[id])}</small></span></button>`).join('') || '<p class="hint">Every tile is already on the page.</p>';
+  }
+
+  function setArranging(on) {
+    arranging = on;
+    if (on) setTab('live');
+    dash.classList.toggle('arranging', on);
+    $('#lvArrBar').hidden = $('#lvTray').hidden = !on;
+    $('#lvArrOpen').hidden = on;
+    placeKey = ''; placeTiles();
+  }
+  $('#lvArrange').addEventListener('click', () => setArranging(true));
+  $('#lvArrDone').addEventListener('click', () => setArranging(false));
+  $('#lvArrReset').addEventListener('click', e => confirmTap(e.currentTarget, 'Tap again to reset the layout', () => { e.currentTarget.closest('details').open = false; saveCols(remote ? [DEFAULT_LAYOUT.phone] : DEFAULT_LAYOUT.desk); }));
+  $('#lvTrayList').addEventListener('click', e => {
+    const b = e.target.closest('[data-add]'); if (!b) return;
+    editCols(cols => { const c = cols.reduce((a, x) => (x.length < a.length ? x : a), cols[0]); c.push(b.dataset.add); });
+  });
+  dash.addEventListener('click', e => {
+    const b = e.target.closest('[data-mv]'); if (!b || !arranging) return;
+    const id = b.closest('[data-tile]').dataset.tile, mv = b.dataset.mv;
+    editCols(cols => {
+      const ci = cols.findIndex(c => c.includes(id)); if (ci < 0) return;
+      const c = cols[ci], i = c.indexOf(id);
+      if (mv === 'hide') c.splice(i, 1);
+      if (mv === 'up' && i > 0) [c[i - 1], c[i]] = [c[i], c[i - 1]];
+      if (mv === 'down' && i < c.length - 1) [c[i + 1], c[i]] = [c[i], c[i + 1]];
+      if (mv === 'swap' && cols.length > 1) { c.splice(i, 1); cols[1 - ci].push(id); }
+    });
+  });
+  // drag by the handle (mouse and touch)
+  dash.addEventListener('pointerdown', e => {
+    const g = e.target.closest('.tile-grip'); if (!g || !arranging) return;
+    e.preventDefault();
+    const t = g.closest('[data-tile]'); dragTile = t; t.classList.add('tile-drag');
+    const ce = colEls();
+    const move = ev => {
+      let col = ce[0];
+      if (ce.length > 1) {
+        const r0 = ce[0].getBoundingClientRect(), r1 = ce[1].getBoundingClientRect();
+        const stacked = r1.top >= r0.bottom - 1;
+        col = (stacked ? ev.clientY >= r1.top : ev.clientX >= r1.left) ? ce[1] : ce[0];
+      }
+      const sibs = [...col.children].filter(x => x.matches('[data-tile]:not(.tile-out)') && x !== t);
+      const before = sibs.find(x => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+      if (before) { if (t.nextElementSibling !== before) col.insertBefore(t, before); }
+      else if (sibs.length) { if (sibs[sibs.length - 1].nextElementSibling !== t) sibs[sibs.length - 1].after(t); }
+      else if (col.firstElementChild !== t) col.prepend(t);
+    };
+    const end = () => {
+      document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
+      t.classList.remove('tile-drag'); dragTile = null;
+      const cols = ce.map(c => [...c.children].filter(x => x.matches('[data-tile]:not(.tile-out)')).map(x => x.dataset.tile));
+      placeKey = JSON.stringify(cols) + arranging;
+      saveCols(cols);
+    };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  });
 
   // folding cards (remembered on this device)
   root.querySelectorAll('[data-fold-tg]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.foldTg; open[k] = !open[k]; saveOpen(); render(); }));
