@@ -52,6 +52,7 @@ Redesign is done on every tab: shared visual system, Live tab, phone remote, Set
 - `sw.js`: a normal refresh always loads the newest version after an update (no more 10-minute wait or half-updated blank pages), and the app opens without internet.
 - Seating: Clear unlocked seats and the room actions (new, duplicate, delete) are in ⋯ menus with two-tap confirms. "Shuffle rules" and "Saved arrangements" are `details.fold` cards (open state kept in `ui.open`, since the side panel redraws on every change; fold contents go in `.fold-body` because `<details>` children don't get the card's grid gap). The canvas is a card with a legend under it (seats mode only).
 - Roster has a Notes column (`student.note`, also in the add form) for private teacher notes like home language or pronouns. It is teacher-only: never show it on the projector or anywhere students can see.
+- Roster paste (`parseRoster` in `util.js`) reads `Last, First, Goes by, Notes` per line (commas or spreadsheet tabs; the last two are optional, extra commas stay in Notes). Pasting a student already on the roster fills in their Goes by / Notes instead of skipping them.
 - Schedule: bell times are read-only with an Edit button (`editingBells`), "Right now" points to the Live picker instead of a second auto switch, 5 upcoming days, "Remove the calendar" is in a ⋯ menu. The 30 s refresh skips the rotation card while its menu is open, so close the menu (`closeMenu`) before an action that should redraw it.
 
 ## Next up

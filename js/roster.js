@@ -35,8 +35,8 @@ export function mountRoster(root, ctx) {
         <button class="btn" type="submit">${icon('plus')}Add student</button>
       </form>
       <details class="paste"><summary>${icon('agenda')}Paste a list of names</summary>
-        <p class="hint">One student per line: "First Last", "Last, First", or two columns copied from PowerSchool or a spreadsheet (Last, then First).</p>
-        <textarea id="rsPaste" rows="6" placeholder="Ayala, Julian&#10;Sanchez, Luis"></textarea>
+        <p class="hint">One student per line: <b>Last, First, Goes by, Notes</b>. Goes by and Notes are optional; leave Goes by empty with two commas, like "Turing, Alan, , Prefers the front row". Columns copied from PowerSchool or a spreadsheet work too, in the same order. Pasting a student who is already here fills in their Goes by and Notes.</p>
+        <textarea id="rsPaste" rows="6" placeholder="Lovelace, Ada&#10;Hopper, Grace, Amazing Grace&#10;Turing, Alan, , Prefers the front row"></textarea>
         <div class="btnrow"><button class="btn" id="rsPasteGo">Add these students</button><span class="muted small" id="rsPasteInfo"></span></div>
       </details>
     </section>
@@ -96,10 +96,19 @@ export function mountRoster(root, ctx) {
   $('#rsPasteGo').addEventListener('click', () => {
     const list = parseRoster($('#rsPaste').value); if (!list.length) return;
     patchClass(cid(), c => {
-      const have = new Set((c.students || []).map(s => `${(s.first || '').toLowerCase()}|${(s.last || '').toLowerCase()}`));
-      const add = list.filter(s => !have.has(`${s.first.toLowerCase()}|${s.last.toLowerCase()}`)).map(s => ({ id: uid('s'), first: s.first, last: s.last, nick: '', exempt: false, front: false, tally: 0 }));
-      c.students = (c.students || []).concat(add);
-      $('#rsPasteInfo').textContent = `Added ${add.length}${list.length - add.length ? `, skipped ${list.length - add.length} already on the roster` : ''}.`;
+      const key = s => `${(s.first || '').toLowerCase()}|${(s.last || '').toLowerCase()}`;
+      const have = new Map((c.students || []).map(s => [key(s), s]));
+      let added = 0, updated = 0, same = 0;
+      list.forEach(p => {
+        const s = have.get(key(p));
+        if (!s) {
+          const n = { id: uid('s'), first: p.first, last: p.last, nick: p.nick, note: p.note, exempt: false, front: false, tally: 0 };
+          c.students = (c.students || []).concat(n); have.set(key(n), n); added++;
+        } else if ((p.nick && p.nick !== s.nick) || (p.note && p.note !== s.note)) {
+          if (p.nick) s.nick = p.nick; if (p.note) s.note = p.note; updated++;
+        } else same++;
+      });
+      $('#rsPasteInfo').textContent = [added && `Added ${added}`, updated && `updated ${updated} already on the roster`, same && `skipped ${same} already on the roster`].filter(Boolean).join(', ').replace(/^./, m => m.toUpperCase()) + '.';
     });
     $('#rsPaste').value = '';
   });
