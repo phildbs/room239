@@ -2,7 +2,7 @@
 // One switch per thing on the projector, sitting next to that thing's content.
 import { S, onChange, patchClass, patchConfig } from './store.js';
 import { savePlan, savePlanSoon, savePlanNow } from './planner.js';
-import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf, toMin, keyName, classColor, todayStr, planOf, noteDay, lastNote, fromDs, agendaFor, editAgenda, TILES, DEFAULT_LAYOUT, normLayout } from './util.js';
+import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf, toMin, keyName, classColor, todayStr, planOf, noteDay, lastNote, fromDs, agendaFor, editAgenda, TILES, DEFAULT_LAYOUT, normLayout, layoutDoc } from './util.js';
 import * as A from './actions.js';
 import { icon, confirmTap, flashLabel } from './ui.js';
 
@@ -546,7 +546,7 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
   const colEls = () => remote ? [$('#lvCol0')] : [$('#lvCol0'), $('#lvCol1')];
   const getLayout = () => normLayout(A.settings().layout);
   const myCols = () => remote ? [getLayout().phone] : getLayout().desk;
-  const saveCols = cols => patchConfig(c => { c.settings = c.settings || {}; const l = normLayout(c.settings.layout); if (remote) l.phone = cols[0]; else l.desk = cols; c.settings.layout = l; });
+  const saveCols = cols => patchConfig(c => { c.settings = c.settings || {}; const l = normLayout(c.settings.layout); if (remote) l.phone = cols[0]; else l.desk = cols; c.settings.layout = layoutDoc(l); });
   const editCols = fn => { const cols = myCols().map(c => [...c]); fn(cols); saveCols(cols); };
 
   // a bar shown on each tile while arranging

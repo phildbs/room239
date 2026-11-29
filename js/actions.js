@@ -1,6 +1,6 @@
 // Shared classroom actions used by the projector, the phone remote and the teacher workspace.
 import { S, patchLive, patchClass } from './store.js';
-import { fairPick, effectiveClassId, todayStr, timerValue, isSeat, makeGroups } from './util.js';
+import { fairPick, effectiveClassId, todayStr, timerValue, isSeat, makeGroups, groupLists } from './util.js';
 
 export const settings = () => S.config?.settings || {};
 export const liveClassId = () => effectiveClassId(S.config, S.live, S.classes);
@@ -117,12 +117,12 @@ export const timerNow = () => timerValue(S.live.timer);
 
 export function toggleBlack(on) { patchLive(l => { l.black = on ?? !l.black; }); }
 // Random groups: everyone in the class who isn't absent today. Kept in live state so the projector sees them at once.
-export function groupsFor(cls) { const g = S.live.groups; return g && g.cls === liveClassId() && cls && (g.list || []).length ? g : null; }
+export function groupsFor(cls) { const g = S.live.groups; return g && g.cls === liveClassId() && cls && (g.list || []).length ? { ...g, list: groupLists(g) } : null; }
 export function makeClassGroups(size) {
   const cid = liveClassId(), cls = S.classes[cid]; if (!cls) return;
   const abs = absentToday(cls);
   const ids = (cls.students || []).filter(s => !abs.includes(s.id)).map(s => s.id);
-  patchLive(l => { l.groups = { cls: cid, size, list: makeGroups(ids, size), show: !!(l.groups?.show && l.groups.cls === cid), at: Date.now() }; });
+  patchLive(l => { l.groups = { cls: cid, size, list: makeGroups(ids, size).map(ids => ({ ids })), show: !!(l.groups?.show && l.groups.cls === cid), at: Date.now() }; });
 }
 export function showGroups(on) { patchLive(l => { if (l.groups) l.groups.show = on; }); }
 export function clearGroups() { patchLive(l => { l.groups = null; }); }

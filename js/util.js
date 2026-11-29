@@ -391,16 +391,36 @@ export const TILES = {
   att: 'Attendance', groups: 'Random groups', peek: 'Agenda · next item',
 };
 export const DEFAULT_LAYOUT = { desk: [['call', 'timer', 'notes'], ['screen', 'att', 'groups']], phone: ['call', 'timer', 'peek', 'notes', 'att'] };
+// Firestore refuses lists inside lists, so the saved layout names its two columns:
+// { desk: { left: [...], right: [...] }, phone: [...] }. In the app, desk is [left, right].
+// The first version saved desk as [[...], [...]], which reads fine here but can't be saved.
+export const layoutDoc = l => ({ desk: { left: l.desk[0] || [], right: l.desk[1] || [] }, phone: l.phone || [] });
 // Drop unknown or repeated tiles so a bad save can't break the page.
 export function normLayout(l) {
   const seen = new Set(), ok = id => TILES[id] && !seen.has(id) && seen.add(id);
-  const desk = Array.isArray(l?.desk) && l.desk.length === 2 ? l.desk.map(c => (Array.isArray(c) ? c : []).filter(ok)) : clone(DEFAULT_LAYOUT.desk).map(c => c.filter(ok));
+  const d = l?.desk, cols = Array.isArray(d) && d.length === 2 ? d : d && typeof d === 'object' && !Array.isArray(d) ? [d.left, d.right] : null;
+  const desk = cols ? cols.map(c => (Array.isArray(c) ? c : []).filter(ok)) : clone(DEFAULT_LAYOUT.desk).map(c => c.filter(ok));
   seen.clear();
   const phone = (Array.isArray(l?.phone) ? l.phone : DEFAULT_LAYOUT.phone).filter(ok);
   return { desk, phone };
 }
 
 // ---------- random groups ----------
+// Saved as list: [{ ids: [...] }, ...] (Firestore refuses lists inside lists). Reads the old [[...]] shape too.
+export const groupLists = g => (g?.list || []).map(x => (Array.isArray(x) ? x : x?.ids || []));
+
+// Firestore refuses a list directly inside a list. Returns where one is, or '' if none.
+export function nestedArrayAt(v, path = '') {
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      if (Array.isArray(v[i])) return `${path}[${i}]`;
+      const f = nestedArrayAt(v[i], `${path}[${i}]`); if (f) return f;
+    }
+  } else if (v && typeof v === 'object') {
+    for (const k of Object.keys(v)) { const f = nestedArrayAt(v[k], path ? `${path}.${k}` : k); if (f) return f; }
+  }
+  return '';
+}
 // Groups of at least `size` (extras join existing groups), dealt from a shuffled list.
 export function makeGroups(ids, size = 3, rand = Math.random) {
   const a = [...ids];

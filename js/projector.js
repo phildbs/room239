@@ -1,6 +1,6 @@
 // Student-facing projector view. Shows only display names — never full rosters, tallies or flags.
 import { S, onChange, patchClass } from './store.js';
-import { esc, mdInline, displayNames, detectPeriod, fmtClock, fmtDur, serpentine, center, todayStr, classColor, lum, inkOn, agendaFor, editAgenda } from './util.js';
+import { esc, mdInline, displayNames, detectPeriod, fmtClock, fmtDur, serpentine, center, todayStr, classColor, lum, inkOn, agendaFor, editAgenda, groupLists } from './util.js';
 import { liveClassId, roomOf, absentToday, leftThisRound, settings, keyAction, runKeyAction, clearSpot } from './actions.js';
 import { roomItemsHTML, nameSize } from './roomview.js';
 
@@ -100,7 +100,8 @@ export function mountProjector(root) {
     el('pjGroups').hidden = !showGroups;
     if (showGroups) {
       const nm = displayNames(cls.students || [], st.names || 'nick');
-      const html = `<ol style="--gn:${gr.list.length}">${gr.list.map((g, i) => `<li><h2>Group ${i + 1}</h2><ul>${g.filter(id => nm[id]).map(id => `<li>${esc(nm[id])}</li>`).join('')}</ul></li>`).join('')}</ol>`;
+      const gl = groupLists(gr);
+      const html = `<ol style="--gn:${gl.length}">${gl.map((g, i) => `<li><h2>Group ${i + 1}</h2><ul>${g.filter(id => nm[id]).map(id => `<li>${esc(nm[id])}</li>`).join('')}</ul></li>`).join('')}</ol>`;
       if (el('pjGroups').dataset.h !== html) { el('pjGroups').innerHTML = html; el('pjGroups').dataset.h = html; }
     }
     const showChart = w.chart !== false && !showGroups;
