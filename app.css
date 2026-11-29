@@ -268,6 +268,10 @@ details.fold>summary h3{white-space:nowrap;flex:none}
 .roster td input:hover{border-color:var(--line)}
 .roster td input:focus{background:var(--bg)}
 .roster td.c{text-align:center}
+.roster td.notes{width:30%}
+.roster td.notes input{min-width:170px}
+.roster td input[data-f=first],.roster td input[data-f=last]{min-width:96px}
+.roster td input[data-f=nick]{min-width:80px}
 .roster td.r{text-align:right;white-space:nowrap}
 .tally{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
 .tally b{display:inline-block;min-width:2.2ch;text-align:center;font-variant-numeric:tabular-nums;font-weight:500}
@@ -279,7 +283,7 @@ details.fold>summary h3{white-space:nowrap;flex:none}
 .roster .hov{opacity:0;transition:opacity .12s}
 .roster tr:hover .hov,.roster tr:focus-within .hov,.roster .hov:focus-visible{opacity:1}
 @media(hover:none){.roster .hov{opacity:.55}}
-.rs-add{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;padding-top:4px}
+.rs-add{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;padding-top:4px}
 .paste summary{cursor:pointer;font-weight:500;color:var(--brand);min-height:32px;display:inline-flex;align-items:center;gap:6px;list-style:none}
 .paste summary::-webkit-details-marker{display:none}
 .paste{display:grid;gap:8px}
