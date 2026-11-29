@@ -157,7 +157,11 @@ details.fold>summary h3{margin-right:auto}
 details.fold>summary .i{color:var(--subtle);transition:transform .15s}
 details.fold[open]>summary .i{transform:rotate(180deg)}
 details.fold:not([open]){gap:0}
-.fold-body{display:grid;gap:12px;padding-top:14px}
+details.fold>summary{min-height:24px}
+details.fold>summary:hover .i{color:var(--ink)}
+details.fold[open]>summary .fold-sum{display:none}
+.fold-body{display:grid;gap:12px}
+details.fold>summary h3{white-space:nowrap;flex:none}
 
 /* ---------- workspace shell ---------- */
 .tw{min-height:100%;display:grid;grid-template-rows:auto 1fr}
@@ -237,7 +241,7 @@ details.fold:not([open]){gap:0}
 .arr li span:first-child{font-weight:500;margin-right:auto}
 .pairadd{display:flex;flex-wrap:wrap;gap:6px}
 .pairadd select,.pairadd input{flex:1 1 120px;min-height:38px}
-.fold .fold-sum{font-size:13px;color:var(--muted)}
+.fold .fold-sum{flex:1 1 0;min-width:0;font-size:13.5px;color:var(--muted);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ---------- roster ---------- */
 .rs-wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;align-items:start}
@@ -319,6 +323,10 @@ details.sub summary{cursor:pointer;font-weight:500;color:var(--brand);min-height
 .set>h3{padding:16px 0 6px}
 .srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 24px;align-items:center;padding:14px 0;border-top:1px solid var(--line2)}
 .set>h3+.srow{border-top:0}
+.set.fold>summary{padding:16px 0}
+.set.fold[open]>summary{padding-bottom:6px}
+.set>.fold-body{gap:0;padding:0 0 6px}
+.set>.fold-body>.srow:first-child{border-top:0}
 .stx{display:grid;gap:2px}
 .stx b{font-weight:500}
 .stx span{font-size:13.5px;color:var(--muted)}

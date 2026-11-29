@@ -1,7 +1,7 @@
 // Settings: classroom, projector look, name privacy, cold call, clicker keys, account, backup.
 import { S, onChange, patchConfig, exportAll, replaceAll, getDownloads, changePassword, signOutAll } from './store.js';
 import { esc, keyName } from './util.js';
-import { icon, flashLabel, getAppearance, setAppearance } from './ui.js';
+import { icon, flashLabel, getAppearance, setAppearance, foldOpen } from './ui.js';
 
 const ACTS = { call: 'Cold call', pass: 'Pass and roll again', clear: 'Close the spotlight', timer: 'Start / pause timer', black: 'Blank the screen' };
 // One choice instead of a length slider plus a suspense switch.
@@ -12,45 +12,45 @@ export function mountSettings(root) {
   let learning = null, editingKeys = false;
   root.innerHTML = `
   <div class="st-wrap">
-    <section class="card set"><h3>Classroom</h3>
+    <details class="card set fold" data-fold-key="st-classroom"${foldOpen('st-classroom', false) ? ' open' : ''}><summary><h3>Classroom</h3><span class="fold-sum" id="stSum-classroom"></span>${icon('chev')}</summary><div class="fold-body">
       <div class="srow"><label class="stx" for="stTeacher"><b>Your name</b><span>As students know you. Printed on sub charts.</span></label><input id="stTeacher" placeholder="e.g. Mr. Smith"></div>
       <div class="srow"><label class="stx" for="stRoom"><b>Room</b><span>Shown at the top of this workspace.</span></label><input id="stRoom" placeholder="Room 239"></div>
-    </section>
+    </div></details>
 
-    <section class="card set"><h3>This device</h3>
+    <details class="card set fold" data-fold-key="st-device"${foldOpen('st-device', false) ? ' open' : ''}><summary><h3>This device</h3><span class="fold-sum" id="stSum-device"></span>${icon('chev')}</summary><div class="fold-body">
       <div class="srow"><div class="stx"><b>Appearance</b><span>Light or dark for this workspace and the phone remote on this device. Automatic follows the device's setting.</span></div><div class="seg" id="stLook"><button data-v="auto">Automatic</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
-    </section>
+    </div></details>
 
-    <section class="card set"><h3>Projector</h3>
+    <details class="card set fold" data-fold-key="st-projector"${foldOpen('st-projector', false) ? ' open' : ''}><summary><h3>Projector</h3><span class="fold-sum" id="stSum-projector"></span>${icon('chev')}</summary><div class="fold-body">
       <div class="srow"><div class="stx"><b>Look</b><span>Colours of the student screen.</span></div><div class="seg" id="stTheme"><button data-v="chalk">Chalkboard</button><button data-v="day">Daylight</button><button data-v="hc">High contrast</button></div></div>
       <div class="srow"><div class="stx"><b>Names on desks</b><span>Last names, participation and flags never appear on the projector.</span></div><div class="seg" id="stNames"><button data-v="first">First name</button><button data-v="nick">Nickname</button><button data-v="initial">Name + initial</button></div></div>
       <div class="srow"><label class="stx" for="stSound"><b>Chime when the timer ends</b><span>Plays on the projector computer.</span></label><label class="sw"><input type="checkbox" id="stSound"></label></div>
-    </section>
+    </div></details>
 
-    <section class="card set"><h3>Cold call</h3>
+    <details class="card set fold" data-fold-key="st-coldcall"${foldOpen('st-coldcall', false) ? ' open' : ''}><summary><h3>Cold call</h3><span class="fold-sum" id="stSum-coldcall"></span>${icon('chev')}</summary><div class="fold-body">
       <div class="srow"><div class="stx"><b>Roll animation</b><span id="stRollHint"></span></div><div class="seg" id="stRoll"><button data-v="instant">Instant</button><button data-v="quick">Quick</button><button data-v="standard">Standard</button><button data-v="dramatic">Dramatic</button></div></div>
       <div class="srow" id="stStyleRow"><div class="stx"><b>Roll style</b><span>How the highlight moves before it lands.</span></div><div class="seg" id="stStyle"><button data-v="wheel">Around the room</button><button data-v="scatter">Random hops</button></div></div>
       <div class="srow"><label class="stx" for="stFair"><b>Show who has been called</b><span>Fade their desks and show how many are left this round.</span></label><label class="sw"><input type="checkbox" id="stFair"></label></div>
       <div class="srow"><label class="stx" for="stPass"><b>Allow pass</b><span>A student can pass and the roll goes again.</span></label><label class="sw"><input type="checkbox" id="stPass"></label></div>
-    </section>
+    </div></details>
 
-    <section class="card set"><h3>Clicker and keyboard</h3>
+    <details class="card set fold" data-fold-key="st-keys"${foldOpen('st-keys', false) ? ' open' : ''}><summary><h3>Clicker and keyboard</h3><span class="fold-sum" id="stSum-keys"></span>${icon('chev')}</summary><div class="fold-body">
       <div class="srow"><div class="stx"><b>Keys</b><span>Work in the projector window and in this workspace.</span></div><button class="btn small" id="stKeysEdit"></button></div>
       <div class="keys" id="stKeys"></div>
-    </section>
+    </div></details>
 
-    <section class="card set" id="stAcct" hidden><h3>Account</h3>
+    <details class="card set fold" data-fold-key="st-account" id="stAcct" hidden${foldOpen('st-account', false) ? ' open' : ''}><summary><h3>Account</h3><span class="fold-sum" id="stSum-account"></span>${icon('chev')}</summary><div class="fold-body">
       <div class="srow"><div class="stx"><b>Signed in as</b><span id="stEmail"></span></div><button class="btn small" id="stSignOut">Sign out</button></div>
       <div class="srow"><div class="stx"><b>Password</b><span id="stAcctMsg" role="status">Signing out also clears the class data saved on this computer.</span></div>
         <form class="inlrow" id="stPwForm"><input type="password" id="stPw" autocomplete="new-password" placeholder="New password" aria-label="New password"><button class="btn small" type="submit">Change</button></form></div>
-    </section>
+    </div></details>
 
-    <section class="card set"><h3>Backup</h3>
+    <details class="card set fold" data-fold-key="st-backup"${foldOpen('st-backup', false) ? ' open' : ''}><summary><h3>Backup</h3><span class="fold-sum" id="stSum-backup"></span>${icon('chev')}</summary><div class="fold-body">
       <div class="srow"><div class="stx"><b>Download a backup</b><span>Classes, rosters, rooms, seating, schedule and settings in one file.</span></div>
         <div class="btnrow"><button class="btn small" id="stCopy">${icon('copy')}Copy</button><button class="btn small" id="stExport">${icon('download')}Download</button></div></div>
       <div class="srow"><div class="stx"><b>Restore from a backup</b><span id="stDataMsg" role="status">Replaces everything in this classroom.</span></div>
         <label class="btn small" for="stImport">${icon('upload')}Choose file…</label><input type="file" id="stImport" accept=".json,application/json" hidden></div>
-    </section>
+    </div></details>
   </div>`;
   const $ = s => root.querySelector(s);
   const st = () => S.config?.settings || {};
@@ -76,6 +76,15 @@ export function mountSettings(root) {
         : (keys[a] || []).map(k => `<kbd>${esc(keyName(k))}</kbd>`).join('') || '<span class="muted small">None</span>'
     }</span></div>`).join('');
     $('#stAcct').hidden = S.mode !== 'firebase';
+    const sum = (k, t) => { root.querySelector('#stSum-' + k).textContent = t; };
+    const keyCount = Object.values(keys).reduce((n, list) => n + (list || []).length, 0);
+    sum('classroom', [S.config.teacher, S.config.room].filter(Boolean).join(' · ') || 'Add your name and room');
+    sum('device', { auto: 'Automatic', light: 'Light', dark: 'Dark' }[getAppearance()]);
+    sum('projector', [{ chalk: 'Chalkboard', day: 'Daylight', hc: 'High contrast' }[s.theme || 'chalk'], { first: 'first names', nick: 'nicknames', initial: 'name + initial' }[s.names || 'nick'], s.timerSound !== false ? 'chime on' : 'no chime'].join(' · '));
+    sum('coldcall', [{ instant: 'Instant', quick: 'Quick', standard: 'Standard', dramatic: 'Dramatic' }[roll] + ' roll', s.pass !== false ? 'passes allowed' : 'no passes'].join(' · '));
+    sum('keys', keyCount ? `${keyCount} key${keyCount === 1 ? '' : 's'} set` : 'No keys set');
+    sum('account', S.email || '');
+    sum('backup', 'Download or restore everything');
     $('#stEmail').textContent = S.email || '';
   }
 

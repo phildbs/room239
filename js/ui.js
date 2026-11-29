@@ -116,3 +116,22 @@ export function setAppearance(v) {
 // The Room 239 mark: the classroom from above. Board at the front, two rows of desk pairs,
 // one desk lit in chalk yellow like a cold-call pick. index.html has the same drawing as the tab icon.
 export const LOGO = `<svg class="logo" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#1f5c47"/><rect x="8" y="7.3" width="12" height="2.2" rx="1.1" fill="#f3f1e7"/><g fill="#f3f1e7" fill-opacity=".45"><rect x="6.0" y="12.9" width="3.3" height="2.9" rx=".8"/><rect x="9.5" y="12.9" width="3.3" height="2.9" rx=".8"/><rect x="15.2" y="12.9" width="3.3" height="2.9" rx=".8"/><rect x="18.7" y="12.9" width="3.3" height="2.9" rx=".8"/><rect x="6.0" y="17.8" width="3.3" height="2.9" rx=".8"/><rect x="9.5" y="17.8" width="3.3" height="2.9" rx=".8"/><rect x="18.7" y="17.8" width="3.3" height="2.9" rx=".8"/></g><rect x="15.2" y="17.8" width="3.3" height="2.9" rx=".8" fill="#f6d55c"/></svg>`;
+
+// Folding cards: <details class="card fold"> with a heading and a one-line summary while folded.
+// Each device remembers which cards are folded (localStorage), keyed by data-fold-key.
+const FOLDS_KEY = 'room239-folds';
+let folds = null;
+const readFolds = () => { if (!folds) { try { folds = JSON.parse(localStorage.getItem(FOLDS_KEY) || '{}'); } catch (e) { folds = {}; } } return folds; };
+export const foldOpen = (key, byDefault = true) => (key in readFolds() ? !!folds[key] : byDefault);
+export function foldCard({ key, title, sum = '', body = '', open = true, cls = '', id = '' }) {
+  return `<details class="card fold ${cls}" data-fold-key="${key}"${id ? ` id="${id}"` : ''}${foldOpen(key, open) ? ' open' : ''}>
+    <summary><h3>${title}</h3><span class="fold-sum">${sum}</span>${icon('chev')}</summary><div class="fold-body">${body}</div></details>`;
+}
+export function initFolds() {
+  if (initFolds.done) return; initFolds.done = true;
+  document.addEventListener('toggle', e => {
+    const k = e.target.dataset?.foldKey; if (!k) return;
+    readFolds()[k] = e.target.open;
+    try { localStorage.setItem(FOLDS_KEY, JSON.stringify(folds)); } catch (e2) {}
+  }, true);
+}
