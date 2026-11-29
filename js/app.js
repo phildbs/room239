@@ -1,0 +1,199 @@
+// Router and teacher workspace shell. Views: #projector, #remote, #teacher (default).
+import { S, boot, onChange, setConfig, setRoom, setClass, patchConfig, signIn, resetPassword } from './store.js';
+import { esc, uid, defaultConfig, room239 } from './util.js';
+import { mountProjector } from './projector.js';
+import { mountLive } from './live.js';
+import { mountSeating } from './seating.js';
+import { mountRoster } from './roster.js';
+import { mountSchedule } from './schedule.js';
+import { mountSettings } from './settings.js';
+import { liveClassId, keyAction, runKeyAction } from './actions.js';
+
+// The artifact's own address, so links open the other views in a new window.
+const ARTIFACT_URL = 'https://claude.ai/artifact/VaTEoikMqqGo9uvxqefuD2';
+const inClaude = typeof window.claude?.use === 'function';
+const viewUrl = v => (inClaude ? ARTIFACT_URL : location.href.split('#')[0]) + '#' + v;
+
+const app = document.getElementById('app');
+let mounted = null;
+
+function route() {
+  const v = (location.hash || '').replace('#', '');
+  const view = v === 'projector' ? 'projector' : v === 'remote' ? 'remote' : 'teacher';
+  if (mounted === view) return;
+  if (mounted) { location.reload(); return; } // views keep listeners; a clean start is simplest
+  mounted = view;
+  document.body.className = 'v-' + view;
+  if (view === 'projector') mountProjector(app);
+  else if (view === 'remote') mountRemote(app);
+  else mountTeacher(app);
+}
+window.addEventListener('hashchange', route);
+
+function statusText() {
+  if (S.mode === 'loading') return ['Connecting…', 'wait'];
+  if (S.mode === 'firebase' && S.auth !== 'ok') return ['Signed out', 'local'];
+  if (S.mode === 'local') return ['This device only', 'local'];
+  if (S.stale) return ["Can't reach the server", 'warn'];
+  if (S.readOnly) return ['View only', 'warn'];
+  return ['Synced', 'ok'];
+}
+
+function mountRemote(root) {
+  root.innerHTML = `<div class="rm"><header class="rm-top"><b>Remote</b><span class="pill" id="rmStatus"></span><a class="small" href="${esc(viewUrl('teacher'))}" target="_blank" rel="noopener">Workspace</a></header><div id="rmBody"></div></div>`;
+  const body = root.querySelector('#rmBody');
+  let live = false;
+  const r = () => {
+    const [t, k] = statusText(); const p = root.querySelector('#rmStatus'); p.textContent = t; p.dataset.k = k;
+    if (S.ready && S.empty) { body.innerHTML = '<div class="card"><p>Open the teacher workspace on a computer to set up your classes first.</p></div>'; live = false; return; }
+    if (!live && S.config) { live = true; mountLive(body); }
+  };
+  onChange(r); r();
+}
+
+function mountTeacher(root) {
+  const tabs = [['live', 'Live'], ['seating', 'Seating'], ['roster', 'Roster'], ['schedule', 'Schedule'], ['settings', 'Settings']];
+  let tab = 'live';
+  try { tab = localStorage.getItem('room239-tab') || 'live'; } catch (e) {}
+  let editId = null;
+  root.innerHTML = `
+  <div class="tw">
+    <header class="tw-top">
+      <div class="brand"><span class="logo" aria-hidden="true"></span><div><b id="twTitle">Classroom</b><span class="muted small" id="twSub"></span></div></div>
+      <label class="inl" id="twClassWrap">Class <select id="twClass"></select></label>
+      <span class="pill" id="twStatus"></span>
+      <a class="btn go" id="twProj" href="${esc(viewUrl('projector'))}" target="_blank" rel="noopener">Open projector</a>
+    </header>
+    <nav class="tabs" id="twTabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-tab="${k}">${l}</button>`).join('')}</nav>
+    <main class="tw-main">
+      <div id="twOnboard" hidden></div>
+      ${tabs.map(([k]) => `<section class="pane" id="pane-${k}" hidden></section>`).join('')}
+    </main>
+  </div>`;
+  const $ = s => root.querySelector(s);
+  const ctx = {
+    classId: () => (editId && S.classes[editId] ? editId : liveClassId()),
+    setClassId: id => { editId = id; refresh(true); },
+    patchSettings: fn => patchConfig(c => fn(c.settings)),
+    linksHTML: () => `
+      <div class="linkrow"><div><b>Projector</b><p class="muted small">Open on the computer that drives the projector, then press F for full screen.</p></div><a class="btn small" href="${esc(viewUrl('projector'))}" target="_blank" rel="noopener">Open</a><button class="btn small" data-copy="${esc(viewUrl('projector'))}">Copy link</button></div>
+      <div class="linkrow"><div><b>Phone remote</b><p class="muted small">Open on your phone while signed in to Claude.</p></div><a class="btn small" href="${esc(viewUrl('remote'))}" target="_blank" rel="noopener">Open</a><button class="btn small" data-copy="${esc(viewUrl('remote'))}">Copy link</button></div>`
+  };
+  root.addEventListener('click', e => {
+    const c = e.target.closest('[data-copy]'); if (!c) return;
+    navigator.clipboard.writeText(c.dataset.copy).then(() => { c.textContent = 'Copied'; setTimeout(() => c.textContent = 'Copy link', 1500); }, () => { c.textContent = 'Copy blocked'; });
+  });
+
+  const panes = {};
+  const mounts = {
+    live: el => mountLive(el, { compact: true }),
+    seating: el => mountSeating(el, ctx),
+    roster: el => mountRoster(el, ctx),
+    schedule: el => mountSchedule(el, ctx),
+    settings: el => mountSettings(el, ctx),
+  };
+  function show(k) {
+    tab = k; try { localStorage.setItem('room239-tab', k); } catch (e) {}
+    root.querySelectorAll('#twTabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === k));
+    tabs.forEach(([t]) => { root.querySelector('#pane-' + t).hidden = t !== k; });
+    const el = root.querySelector('#pane-' + k);
+    if (!panes[k]) panes[k] = mounts[k](el) || {};
+    panes[k].render?.();
+    $('#twClassWrap').hidden = k === 'live' || k === 'schedule' || k === 'settings';
+  }
+  $('#twTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
+  $('#twClass').addEventListener('change', e => ctx.setClassId(e.target.value));
+
+  function onboarding() {
+    const ob = $('#twOnboard');
+    ob.hidden = false;
+    if (ob.dataset.on) return; ob.dataset.on = '1';
+    ob.innerHTML = `<div class="card onboard">
+      <h2>Set up your classroom</h2>
+      <p class="muted">Start with one class. You can add more classes, students and your bell schedule after.</p>
+      <div class="grid2"><div class="fld"><label for="obTeacher">Your name, as students know you</label><input id="obTeacher" placeholder="e.g. Mr. Smith"></div>
+      <div class="fld"><label for="obClass">First class</label><input id="obClass" value="A Block · 10th Grade ELA"></div></div>
+      <label class="sw"><input type="checkbox" id="obRoom" checked><span>Start with the Room 239 layout (three rows of desk groups, door and teacher's desk)</span></label>
+      <button class="btn go big" id="obGo">Create my classroom</button>
+    </div>`;
+    ob.querySelector('#obGo').addEventListener('click', () => {
+      const cfg = defaultConfig(); cfg.teacher = ob.querySelector('#obTeacher').value.trim();
+      const rid = uid('r');
+      const rm = ob.querySelector('#obRoom').checked ? room239() : { name: 'My room', h: 62, items: [{ id: uid('i'), kind: 'board', x: 30, y: 0, w: 40, h: 3.5, rot: 0, label: 'Board' }] };
+      setRoom(rid, rm);
+      const cid = uid('c');
+      setClass(cid, { name: ob.querySelector('#obClass').value.trim() || 'A Block', roomId: rid, students: [], seats: {}, locked: [], apart: [], called: [], banner: { text: '', on: false }, agenda: { title: 'Today', items: [], on: true } });
+      setConfig(cfg);
+      editId = cid; ob.hidden = true; show('roster');
+    });
+  }
+
+  function refresh(force) {
+    const [t, k] = statusText(); const p = $('#twStatus'); p.textContent = t; p.dataset.k = k;
+    $('#twTitle').textContent = S.config?.teacher ? `${S.config.teacher}'s classroom` : 'Classroom';
+    $('#twSub').textContent = S.config?.room || '';
+    if (S.ready && S.readOnly && S.empty) { $('#twOnboard').hidden = false; $('#twOnboard').innerHTML = '<div class="card"><p>You can view this page but not change it. Ask the owner for edit access.</p></div>'; return; }
+    if (S.ready && S.empty) { tabs.forEach(([k]) => root.querySelector('#pane-' + k).hidden = true); $('#twTabs').hidden = true; onboarding(); return; }
+    if (!S.config) return;
+    $('#twTabs').hidden = false; $('#twOnboard').hidden = true;
+    const opts = Object.entries(S.classes).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || '')).map(([id, c]) => `<option value="${esc(id)}">${esc(c.name || 'Class')}</option>`).join('');
+    const sel = $('#twClass'); if (sel.dataset.h !== opts) { sel.innerHTML = opts; sel.dataset.h = opts; }
+    sel.value = ctx.classId() || '';
+    if (!root.querySelector('#twTabs [aria-selected=true]')) show(tab);
+    else if (force) panes[tab]?.render?.();
+  }
+
+  // clicker keys work here too (projector on the second screen, workspace on the laptop)
+  document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
+    if (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (ctx.layoutActive?.()) return;
+    if (!S.config) return;
+    const act = keyAction(e);
+    if (act) { e.preventDefault(); runKeyAction(act); }
+  });
+
+  onChange(() => refresh(false)); refresh();
+}
+
+// ---------- sign-in screen (GitHub Pages / Firebase version) ----------
+const ERR = {
+  'auth/invalid-credential': "That email and password don't match.", 'auth/wrong-password': "That email and password don't match.",
+  'auth/user-not-found': "That email and password don't match.", 'auth/invalid-email': 'Check the email address.',
+  'auth/too-many-requests': 'Too many tries. Wait a minute and try again.', 'auth/network-request-failed': "Can't reach the server. Check the internet connection.",
+  'auth/user-disabled': 'This account is turned off.'
+};
+function loginGate() {
+  let el = document.getElementById('login');
+  const need = S.mode === 'firebase' && S.auth === 'needed';
+  if (!need) { el?.remove(); return; }
+  if (el) return;
+  el = document.createElement('div'); el.id = 'login'; el.className = 'login';
+  el.innerHTML = `<form class="card login-card" id="lgForm">
+    <div class="brand"><span class="logo" aria-hidden="true"></span><div><b>Room 239 Classroom</b><span class="muted small">Sign in to continue</span></div></div>
+    <div class="fld"><label for="lgEmail">Email</label><input type="email" id="lgEmail" autocomplete="username" required></div>
+    <div class="fld"><label for="lgPw">Password</label><input type="password" id="lgPw" autocomplete="current-password" required></div>
+    <button class="btn go big" type="submit" id="lgGo">Sign in</button>
+    <p class="lg-msg" id="lgMsg" role="status"></p>
+    <button class="btn ghost small" type="button" id="lgReset">Forgot password?</button>
+  </form>`;
+  document.body.appendChild(el);
+  const msg = m => { el.querySelector('#lgMsg').textContent = m; };
+  el.querySelector('#lgForm').addEventListener('submit', async e => {
+    e.preventDefault(); const go = el.querySelector('#lgGo'); go.disabled = true; msg('Signing in…');
+    try { await signIn(el.querySelector('#lgEmail').value, el.querySelector('#lgPw').value); msg(''); }
+    catch (err) { msg(ERR[err?.code] || err?.message || 'Sign-in failed.'); }
+    go.disabled = false;
+  });
+  el.querySelector('#lgReset').addEventListener('click', async () => {
+    const email = el.querySelector('#lgEmail').value.trim();
+    if (!email) { msg('Type your email above first.'); return; }
+    try { await resetPassword(email); msg('If that account exists, a reset link is on its way. Check spam too.'); }
+    catch (err) { msg(ERR[err?.code] || 'Could not send the reset email.'); }
+  });
+  setTimeout(() => el.querySelector('#lgEmail')?.focus(), 50);
+}
+onChange(loginGate);
+
+route();
+boot();

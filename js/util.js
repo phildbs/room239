@@ -1,0 +1,285 @@
+// Pure helpers: no DOM, no storage. Safe to unit-test in Node.
+
+export const uid = (p = '') => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export const clone = o => (o == null ? o : JSON.parse(JSON.stringify(o)));
+
+export const todayStr = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export const toMin = hhmm => {
+  const [h, m] = String(hhmm || '0:0').split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
+
+export function fmtClock(hhmm) {
+  const t = toMin(hhmm);
+  let h = Math.floor(t / 60), m = t % 60;
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${String(m).padStart(2, '0')} ${ap}`;
+}
+
+export function fmtDur(ms) {
+  const neg = ms < 0; ms = Math.abs(ms);
+  const s = Math.round(ms / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const body = h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+  return (neg ? '-' : '') + body;
+}
+
+// Inline formatting for agenda/banner text: **bold**, *italic*, __underline__. Escapes first.
+export function mdInline(s) {
+  return esc(s)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/__(.+?)__/g, '<u>$1</u>')
+    .replace(/(^|[^*])\*(?!\s)([^*]+?)\*/g, '$1<i>$2</i>');
+}
+
+// ---------- names ----------
+// mode: 'first' | 'nick' | 'initial'  (projector privacy). Teacher views use fullName.
+export function displayNames(students, mode = 'nick') {
+  const base = s => {
+    if (mode === 'nick') return (s.nick || s.first || '').trim();
+    if (mode === 'initial') return `${(s.nick || s.first || '').trim()} ${(s.last || '').trim().charAt(0)}${s.last ? '.' : ''}`.trim();
+    return (s.first || s.nick || '').trim();
+  };
+  const out = {}, count = {};
+  students.forEach(s => { const b = base(s).toLowerCase(); count[b] = (count[b] || 0) + 1; });
+  students.forEach(s => {
+    let n = base(s) || '?';
+    if (mode !== 'initial' && count[n.toLowerCase()] > 1 && s.last) n += ` ${s.last.trim().charAt(0)}.`;
+    out[s.id] = n;
+  });
+  return out;
+}
+export const fullName = s => [s.first, s.last].filter(Boolean).join(' ') || s.nick || '?';
+export const shortName = s => `${s.first || s.nick || '?'}${s.last ? ' ' + s.last.charAt(0) + '.' : ''}`;
+
+// Parse a pasted roster: one student per line. "First Last", "Last, First", tabs from spreadsheets.
+export function parseRoster(text) {
+  return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+    let first = '', last = '';
+    const cells = line.split('\t').map(c => c.trim()).filter(Boolean);
+    if (cells.length >= 2) {
+      // spreadsheet: guess "Last<TAB>First" if header-ish order unknown — assume Last, First like most SIS exports
+      [last, first] = cells;
+    } else if (line.includes(',')) {
+      const [a, b] = line.split(',');
+      last = a.trim(); first = (b || '').trim();
+    } else {
+      const parts = line.split(/\s+/);
+      first = parts.shift();
+      last = parts.join(' ');
+    }
+    return { first: first.replace(/\s+/g, ' '), last: last.replace(/\s+/g, ' ') };
+  }).filter(s => s.first || s.last);
+}
+
+// ---------- schedule ----------
+export function scheduleFor(config, date = new Date()) {
+  if (!config) return { schedule: null, exception: null };
+  const ds = todayStr(date);
+  const exception = (config.exceptions || []).find(e => e.date === ds) || null;
+  const scheds = config.schedules || [];
+  if (exception) {
+    return { schedule: exception.scheduleId === 'none' ? null : scheds.find(s => s.id === exception.scheduleId) || null, exception };
+  }
+  const sid = (config.weekdays || {})[date.getDay()];
+  return { schedule: sid && sid !== 'none' ? scheds.find(s => s.id === sid) || null : null, exception: null };
+}
+
+export function detectPeriod(config, date = new Date()) {
+  const { schedule, exception } = scheduleFor(config, date);
+  const res = { schedule, exception, now: null, next: null };
+  if (!schedule) return res;
+  const m = date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
+  const ps = [...(schedule.periods || [])].sort((a, b) => toMin(a.start) - toMin(b.start));
+  res.now = ps.find(p => toMin(p.start) <= m && m < toMin(p.end)) || null;
+  res.next = ps.find(p => toMin(p.start) > m) || null;
+  return res;
+}
+
+// Which class should the projector show? Auto mode follows the bell schedule when a class period is on.
+export function effectiveClassId(config, live, classes, date = new Date()) {
+  const ids = Object.keys(classes || {});
+  if (live?.auto) {
+    const { now } = detectPeriod(config, date);
+    if (now?.classId && classes[now.classId]) return now.classId;
+  }
+  if (live?.classId && classes[live.classId]) return live.classId;
+  return ids.sort((a, b) => (classes[a].name || '').localeCompare(classes[b].name || ''))[0] || null;
+}
+
+// ---------- fair cold call ----------
+// Everyone eligible is called once before anyone repeats. Returns the picks and the new called list.
+export function fairPick({ eligible, called = [], last = [], k = 1, exclude = [], rand = Math.random }) {
+  const el = [...new Set(eligible)];
+  if (!el.length) return { ids: [], called, reset: false };
+  const out = [], fresh = [];
+  let reset = false;
+  let pool = el.filter(id => !called.includes(id) && !exclude.includes(id));
+  const take = isFresh => {
+    const i = Math.floor(rand() * pool.length);
+    const id = pool.splice(i, 1)[0];
+    out.push(id); if (isFresh) fresh.push(id);
+  };
+  while (out.length < k && pool.length) take(false);
+  if (out.length < k) {
+    reset = true;
+    const base = el.filter(id => !out.includes(id));
+    pool = base.filter(id => !exclude.includes(id) && !last.includes(id));
+    if (!pool.length) pool = base.filter(id => !exclude.includes(id));
+    if (!pool.length) pool = base.slice();
+    while (out.length < k && pool.length) take(true);
+  }
+  const keep = called.filter(id => el.includes(id));
+  const newCalled = reset ? fresh : keep.concat(out);
+  return { ids: out, called: newCalled, reset };
+}
+
+// ---------- room geometry ----------
+export const center = it => ({ x: it.x + it.w / 2, y: it.y + it.h / 2 });
+export const isSeat = it => it.kind === 'desk';
+
+export function deskSize(items) {
+  const ds = items.filter(isSeat);
+  if (!ds.length) return 10;
+  return ds.reduce((a, d) => a + (d.w + d.h) / 2, 0) / ds.length;
+}
+
+// Order seats front-to-back by distance from the board (or top edge if there is no board).
+export function frontRank(items) {
+  const board = items.find(i => i.kind === 'board');
+  const seats = items.filter(isSeat);
+  const score = d => {
+    const c = center(d);
+    if (!board) return c.y;
+    const b = center(board);
+    return Math.hypot(c.x - b.x, (c.y - b.y) * 1.4);
+  };
+  return seats.map(d => ({ id: d.id, s: score(d) })).sort((a, b) => a.s - b.s).map(o => o.id);
+}
+
+// Serpentine order through the seats (rows by y), for the "around the room" roll.
+export function serpentine(items, ids) {
+  const seats = items.filter(i => ids.includes(i.id)).map(d => ({ id: d.id, ...center(d) })).sort((a, b) => a.y - b.y);
+  const bands = [];
+  const tol = deskSize(items) * 0.5;
+  seats.forEach(s => {
+    const b = bands.find(b => Math.abs(b.y - s.y) < tol);
+    if (b) b.list.push(s); else bands.push({ y: s.y, list: [s] });
+  });
+  return bands.flatMap((b, i) => { const l = b.list.sort((p, q) => p.x - q.x); return i % 2 ? l.reverse() : l; }).map(s => s.id);
+}
+
+// ---------- smart shuffle ----------
+// Keeps locked seats, puts front-row students near the board, keeps "do not sit together" pairs apart.
+export function smartShuffle({ items, seats = {}, locked = [], students, front = [], apart = [], spread = 2.2, tries = 250, rand = Math.random }) {
+  const desks = items.filter(isSeat);
+  const deskIds = desks.map(d => d.id);
+  const lockedSet = new Set(locked.filter(id => deskIds.includes(id)));
+  const keep = {};
+  lockedSet.forEach(d => { if (seats[d] && students.includes(seats[d])) keep[d] = seats[d]; });
+  const keptStudents = new Set(Object.values(keep));
+  const toPlace = students.filter(s => !keptStudents.has(s));
+  const skip = new Set(desks.filter(d => d.skip).map(d => d.id));
+  const rank = frontRank(items).filter(id => !lockedSet.has(id) && !skip.has(id));
+  const free = rank.slice();
+  const pos = {}; desks.forEach(d => pos[d.id] = center(d));
+  const lim = deskSize(items) * spread;
+  const near = (a, b) => Math.hypot(pos[a].x - pos[b].x, pos[a].y - pos[b].y) < lim;
+  // pairs may be {a, b} objects (stored form) or [a, b] arrays
+  const pairs = apart.map(p => (Array.isArray(p) ? p : [p.a, p.b])).filter(([a, b]) => a !== b && students.includes(a) && students.includes(b));
+  const frontSet = new Set(front.filter(s => toPlace.includes(s)));
+
+  const shuffle = arr => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+  const evaluate = asg => {
+    const where = {}; Object.entries(asg).forEach(([d, s]) => { if (s) where[s] = d; });
+    let v = 0; const bad = [];
+    pairs.forEach(([a, b]) => { if (where[a] && where[b] && near(where[a], where[b])) { v++; bad.push([a, b]); } });
+    let fp = 0; frontSet.forEach(s => { if (where[s]) fp += rank.indexOf(where[s]); });
+    return { v, fp, bad, where };
+  };
+
+  let best = null;
+  for (let t = 0; t < tries; t++) {
+    const asg = { ...keep };
+    const fr = shuffle([...frontSet]);
+    const others = shuffle(toPlace.filter(s => !frontSet.has(s)));
+    const freeLeft = free.slice();
+    // front-row students: draw from the best few front desks
+    fr.forEach(s => {
+      if (!freeLeft.length) return;
+      const span = Math.min(freeLeft.length, fr.length + 2);
+      const i = Math.floor(rand() * span);
+      asg[freeLeft.splice(i, 1)[0]] = s;
+    });
+    const rest = shuffle(freeLeft);
+    others.forEach(s => { if (rest.length) asg[rest.pop()] = s; });
+    // repair separation violations by swapping with non-front students
+    let ev = evaluate(asg);
+    for (let it = 0; it < 120 && ev.v; it++) {
+      const [a, b] = ev.bad[Math.floor(rand() * ev.bad.length)];
+      const mover = frontSet.has(a) && !frontSet.has(b) ? b : (frontSet.has(b) && !frontSet.has(a) ? a : (rand() < .5 ? a : b));
+      const md = ev.where[mover];
+      if (lockedSet.has(md)) continue;
+      const cands = free.filter(d => d !== md && !frontSet.has(asg[d]));
+      if (!cands.length) break;
+      const od = cands[Math.floor(rand() * cands.length)];
+      const other = asg[od];
+      asg[od] = mover; if (other) asg[md] = other; else delete asg[md];
+      const nev = evaluate(asg);
+      if (nev.v <= ev.v) ev = nev;
+      else { asg[md] = mover; if (other) asg[od] = other; else delete asg[od]; }
+    }
+    const score = ev.v * 1e6 + ev.fp;
+    if (!best || score < best.score) best = { asg: { ...asg }, score, v: ev.v };
+    if (best.v === 0 && !frontSet.size) break;
+  }
+  const placed = new Set(Object.values(best.asg));
+  return { seats: best.asg, violations: best.v, unseated: students.filter(s => !placed.has(s)) };
+}
+
+// ---------- default data (structure only, no student data) ----------
+export function room239() {
+  const W = 9.6, G = 0.5, GX = [1.5, 35.1, 68.7], RY = [9, 23, 37];
+  const items = [{ id: 'board', kind: 'board', x: 22, y: 0, w: 56, h: 3.5, rot: 0, label: 'Board' }];
+  let n = 1;
+  RY.forEach(y => GX.forEach(gx => { for (let i = 0; i < 3; i++) items.push({ id: 'd' + n, kind: 'desk', x: gx + i * (W + G), y, w: W, h: 10, rot: 0, label: String(n++), skip: i === 1 }); }));
+  items.push({ id: 'd' + n, kind: 'desk', x: 68.7, y: 49, w: W, h: 10, rot: 0, label: String(n++), skip: true });
+  items.push({ id: 'door', kind: 'door', x: 1.5, y: 51, w: 11, h: 8, rot: 0, label: 'Door' });
+  items.push({ id: 'tdesk', kind: 'tdesk', x: 80, y: 50, w: 18.5, h: 9, rot: 0, label: "Teacher's desk" });
+  return { name: 'Room 239', h: 62, items };
+}
+
+export function defaultConfig() {
+  const sid = 'regular';
+  return {
+    teacher: '', room: 'Room 239',
+    schedules: [{ id: sid, name: 'Regular day', periods: [] }],
+    weekdays: { 0: 'none', 1: sid, 2: sid, 3: sid, 4: sid, 5: sid, 6: 'none' },
+    exceptions: [],
+    settings: {
+      theme: 'chalk', names: 'nick', fair: true, pass: true, near: true, rollLen: 3.5, rollStyle: 'wheel', timerSound: true, spread: 2.2,
+      keys: { call: ['PageDown', 'ArrowRight', ' ', 'Enter'], pass: ['PageUp', 'ArrowLeft'], clear: ['Escape'], timer: ['t', 'F5'], black: ['b', '.'] }
+    }
+  };
+}
+
+export function defaultLive() {
+  return {
+    rev: 0, auto: true, classId: null, black: false,
+    widgets: { chart: true, banner: true, agenda: true, timer: true },
+    timer: { mode: 'down', running: false, dur: 300000, endsAt: 0, remaining: 300000, startedAt: 0, base: 0 },
+    roll: null, spot: null
+  };
+}
+
+export function timerValue(t, now = Date.now()) {
+  if (!t) return 0;
+  if (t.mode === 'up') return (t.base || 0) + (t.running ? now - t.startedAt : 0);
+  return t.running ? t.endsAt - now : (t.remaining ?? t.dur);
+}
