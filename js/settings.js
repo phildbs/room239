@@ -3,6 +3,7 @@ import { S, onChange, patchConfig, exportAll, replaceAll, getDownloads, changePa
 import { esc, keyName } from './util.js';
 import { icon, flashLabel, getAppearance, setAppearance, foldOpen } from './ui.js';
 
+const THEMES = { chalk: 'Chalkboard', day: 'Daylight', hc: 'High contrast', ocean: 'Ocean', paper: 'Paper', grape: 'Grape', slate: 'Slate' };
 const ACTS = { call: 'Cold call', pass: 'Pass and roll again', clear: 'Close the spotlight', timer: 'Start / pause timer', black: 'Blank the screen' };
 // One choice instead of a length slider plus a suspense switch.
 const ROLLS = { instant: { rollLen: 0, near: false }, quick: { rollLen: 2, near: false }, standard: { rollLen: 3.5, near: true }, dramatic: { rollLen: 5.5, near: true } };
@@ -22,7 +23,7 @@ export function mountSettings(root) {
     </div></details>
 
     <details class="card set fold" data-fold-key="st-projector"${foldOpen('st-projector', false) ? ' open' : ''}><summary><h3>Projector</h3><span class="fold-sum" id="stSum-projector"></span>${icon('chev')}</summary><div class="fold-body">
-      <div class="srow"><div class="stx"><b>Look</b><span>Colours of the student screen.</span></div><div class="seg" id="stTheme"><button data-v="chalk">Chalkboard</button><button data-v="day">Daylight</button><button data-v="hc">High contrast</button></div></div>
+      <div class="srow wide"><div class="stx"><b>Look</b><span>Colours of the student screen. Each class's colour also shows as a stripe across the top.</span></div><div class="themes" id="stTheme" role="group" aria-label="Projector look"><button data-v="chalk" data-pt="chalk"><i><b></b><b></b><b></b></i>Chalkboard</button><button data-v="day" data-pt="day"><i><b></b><b></b><b></b></i>Daylight</button><button data-v="hc" data-pt="hc"><i><b></b><b></b><b></b></i>High contrast</button><button data-v="ocean" data-pt="ocean"><i><b></b><b></b><b></b></i>Ocean</button><button data-v="paper" data-pt="paper"><i><b></b><b></b><b></b></i>Paper</button><button data-v="grape" data-pt="grape"><i><b></b><b></b><b></b></i>Grape</button><button data-v="slate" data-pt="slate"><i><b></b><b></b><b></b></i>Slate</button></div></div>
       <div class="srow"><div class="stx"><b>Names on desks</b><span>Last names, participation and flags never appear on the projector.</span></div><div class="seg" id="stNames"><button data-v="first">First name</button><button data-v="nick">Nickname</button><button data-v="initial">Name + initial</button></div></div>
       <div class="srow"><label class="stx" for="stSound"><b>Chime when the timer ends</b><span>Plays on the projector computer.</span></label><label class="sw"><input type="checkbox" id="stSound"></label></div>
     </div></details>
@@ -64,7 +65,7 @@ export function mountSettings(root) {
     if (document.activeElement !== $('#stRoom')) $('#stRoom').value = S.config.room || '';
     const press = (sel, v) => root.querySelectorAll(sel + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
     const roll = rollOf(s);
-    press('#stLook', getAppearance()); press('#stTheme', s.theme || 'chalk'); press('#stNames', s.names || 'nick'); press('#stStyle', s.rollStyle || 'wheel'); press('#stRoll', roll);
+    press('#stLook', getAppearance()); press('#stTheme', THEMES[s.theme] ? s.theme : 'chalk'); press('#stNames', s.names || 'nick'); press('#stStyle', s.rollStyle || 'wheel'); press('#stRoll', roll);
     $('#stRollHint').textContent = { instant: 'The name appears right away.', quick: 'A two-second roll.', standard: 'About three and a half seconds, with a near miss.', dramatic: 'A long roll with a near miss. Good for fun days.' }[roll];
     $('#stStyleRow').hidden = roll === 'instant';
     $('#stSound').checked = s.timerSound !== false; $('#stFair').checked = s.fair !== false; $('#stPass').checked = s.pass !== false;
@@ -80,7 +81,7 @@ export function mountSettings(root) {
     const keyCount = Object.values(keys).reduce((n, list) => n + (list || []).length, 0);
     sum('classroom', [S.config.teacher, S.config.room].filter(Boolean).join(' · ') || 'Add your name and room');
     sum('device', { auto: 'Automatic', light: 'Light', dark: 'Dark' }[getAppearance()]);
-    sum('projector', [{ chalk: 'Chalkboard', day: 'Daylight', hc: 'High contrast' }[s.theme || 'chalk'], { first: 'first names', nick: 'nicknames', initial: 'name + initial' }[s.names || 'nick'], s.timerSound !== false ? 'chime on' : 'no chime'].join(' · '));
+    sum('projector', [THEMES[s.theme] || THEMES.chalk, { first: 'first names', nick: 'nicknames', initial: 'name + initial' }[s.names || 'nick'], s.timerSound !== false ? 'chime on' : 'no chime'].join(' · '));
     sum('coldcall', [{ instant: 'Instant', quick: 'Quick', standard: 'Standard', dramatic: 'Dramatic' }[roll] + ' roll', s.pass !== false ? 'passes allowed' : 'no passes'].join(' · '));
     sum('keys', keyCount ? `${keyCount} key${keyCount === 1 ? '' : 's'} set` : 'No keys set');
     sum('account', S.email || '');
@@ -88,6 +89,7 @@ export function mountSettings(root) {
     $('#stEmail').textContent = S.email || '';
   }
 
+  $('#stTheme').addEventListener('click', e => { const b = e.target.closest('button'); if (b) set(s => { s.theme = b.dataset.v; }); });
   root.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (seg.id === 'stLook') { setAppearance(b.dataset.v); render(); return; }
