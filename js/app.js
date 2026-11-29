@@ -9,7 +9,7 @@ import { mountRoster } from './roster.js';
 import { mountSchedule } from './schedule.js';
 import { mountSettings } from './settings.js';
 import { liveClassId, keyAction, runKeyAction } from './actions.js';
-import { icon, initMenus, flashLabel, applyAppearance } from './ui.js';
+import { icon, initMenus, flashLabel, applyAppearance, LOGO } from './ui.js';
 
 // The artifact's own address, so links open the other views in a new window.
 const ARTIFACT_URL = 'https://claude.ai/artifact/VaTEoikMqqGo9uvxqefuD2';
@@ -67,7 +67,7 @@ function mountTeacher(root) {
   root.innerHTML = `
   <div class="tw">
     <header class="tw-top">
-      <div class="brand"><span class="logo" aria-hidden="true"></span><div><b id="twTitle">Classroom</b><small id="twSub"></small></div></div>
+      <div class="brand">${LOGO}<div><b id="twTitle">Classroom</b><small id="twSub"></small></div></div>
       <nav class="tabs" id="twTabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-tab="${k}">${l}</button>`).join('')}</nav>
       <div class="tw-right">
         <select id="twClass" aria-label="Class"></select>
@@ -187,7 +187,7 @@ function loginGate() {
   if (el) return;
   el = document.createElement('div'); el.id = 'login'; el.className = 'login';
   el.innerHTML = `<form class="card login-card" id="lgForm">
-    <div class="brand"><span class="logo" aria-hidden="true"></span><div><b>Room 239 Classroom</b><small>Sign in to continue</small></div></div>
+    <div class="brand">${LOGO}<div><b>Room 239 Classroom</b><small>Sign in to continue</small></div></div>
     <div class="fld"><label for="lgEmail">Email</label><input type="email" id="lgEmail" autocomplete="username" required></div>
     <div class="fld"><label for="lgPw">Password</label><input type="password" id="lgPw" autocomplete="current-password" required></div>
     <button class="btn go big" type="submit" id="lgGo">Sign in</button>
