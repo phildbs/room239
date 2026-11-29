@@ -43,7 +43,7 @@ export function coldCall(exclude = []) {
   if (!res.ids.length) return { error: 'No one left to call' };
   patchClass(cid, c => { c.called = res.called; c.lastCalled = res.ids; });
   const st = settings();
-  const len = Math.round((st.rollLen || 3.5) * 1000);
+  const len = Math.round((st.rollLen ?? 3.5) * 1000);
   patchLive(l => {
     l.roll = { seq: Date.now(), ids: res.ids, cls: cid, at: Date.now(), len, style: st.rollStyle || 'wheel', near: st.near !== false, reset: res.reset };
     l.spot = { ids: res.ids, cls: cid };

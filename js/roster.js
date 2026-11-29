@@ -2,34 +2,42 @@
 import { S, onChange, patchClass, setClass } from './store.js';
 import { esc, uid, parseRoster, room239, blockOf } from './util.js';
 import { setRoom } from './store.js';
+import { icon, confirmTap } from './ui.js';
 
 export function mountRoster(root, ctx) {
   root.innerHTML = `
   <div class="rs-wrap">
-    <section class="card rs-classes">
-      <div class="lv-head"><h3>Classes</h3></div>
+    <aside class="card rs-classes">
+      <h3>Classes</h3>
       <ul class="cls-list" id="rsClasses"></ul>
-      <form class="pairadd" id="rsAddClass"><input id="rsNewClass" placeholder="New class, e.g. B Block"><button class="btn small" type="submit">Add class</button></form>
-    </section>
+      <form class="rs-newcls" id="rsAddClass"><input id="rsNewClass" placeholder="New class, e.g. B Block" aria-label="New class name"><button class="btn small icon" type="submit" aria-label="Add class" title="Add class">${icon('plus')}</button></form>
+    </aside>
     <section class="card rs-main">
-      <div class="lv-head"><h3 id="rsTitle">Roster</h3><span class="muted small" id="rsCount"></span></div>
-      <div class="grid2 rs-meta"><div class="fld"><label for="rsName">Class name</label><input id="rsName"></div>
-        <div class="fld"><label for="rsBlock">Block on the rotation</label><select id="rsBlock"><option value="">None</option>${'ABCDEFG'.split('').map(L => `<option value="${L}">${L} Block</option>`).join('')}</select></div></div>
+      <div class="rs-head">
+        <input id="rsName" class="title-in" aria-label="Class name">
+        <span class="muted small" id="rsCount"></span>
+        <label class="inl">Block <select id="rsBlock"><option value="">None</option>${'ABCDEFG'.split('').map(L => `<option value="${L}">${L}</option>`).join('')}</select></label>
+        <details class="menu"><summary class="btn small icon" aria-label="More class options">${icon('more')}</summary>
+          <div class="menu-pop">
+            <button class="mi" id="rsResetTally" data-keep>${icon('reset')}Reset participation counts</button>
+            <div class="msep"></div>
+            <button class="mi danger" id="rsDelClass" data-keep>${icon('trash')}Delete this class</button>
+          </div></details>
+      </div>
       <div class="scroll"><table class="roster" id="rsTable">
-        <thead><tr><th>First</th><th>Last</th><th>Goes by</th><th title="Never cold called">Skip cold call</th><th title="Seat near the board when shuffling">Front row</th><th>Participation</th><th></th></tr></thead>
+        <thead><tr><th>First</th><th>Last</th><th>Goes by</th><th class="c">Participation</th><th></th><th></th></tr></thead>
         <tbody></tbody></table></div>
       <form class="rs-add" id="rsAdd">
         <input id="rsFirst" placeholder="First name" aria-label="First name">
         <input id="rsLast" placeholder="Last name" aria-label="Last name">
         <input id="rsNick" placeholder="Goes by (optional)" aria-label="Goes by">
-        <button class="btn" type="submit">Add student</button>
+        <button class="btn" type="submit">${icon('plus')}Add student</button>
       </form>
-      <details class="paste"><summary>Paste a list of names</summary>
-        <p class="muted small">One student per line: "First Last", "Last, First", or two columns copied from PowerSchool or a spreadsheet (Last, then First).</p>
+      <details class="paste"><summary>${icon('agenda')}Paste a list of names</summary>
+        <p class="hint">One student per line: "First Last", "Last, First", or two columns copied from PowerSchool or a spreadsheet (Last, then First).</p>
         <textarea id="rsPaste" rows="6" placeholder="Ayala, Julian&#10;Sanchez, Luis"></textarea>
         <div class="btnrow"><button class="btn" id="rsPasteGo">Add these students</button><span class="muted small" id="rsPasteInfo"></span></div>
       </details>
-      <div class="btnrow"><button class="btn ghost small" id="rsResetTally">Reset participation counts</button><button class="btn ghost small danger" id="rsDelClass">Delete this class</button></div>
     </section>
   </div>`;
   const $ = s => root.querySelector(s);
@@ -41,42 +49,39 @@ export function mountRoster(root, ctx) {
     const c = S.classes[cid()];
     root.querySelector('.rs-main').hidden = !c;
     if (!c) return;
-    $('#rsTitle').textContent = `${c.name || 'Class'} roster`;
-    $('#rsCount').textContent = `${(c.students || []).length} students`;
+    const n = (c.students || []).length;
+    $('#rsCount').textContent = `${n} student${n === 1 ? '' : 's'}`;
     if (document.activeElement !== $('#rsName')) $('#rsName').value = c.name || '';
     $('#rsBlock').value = blockOf(c);
     const tb = $('#rsTable tbody');
-    if (tb.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type !== 'checkbox') return;
+    if (tb.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     const studs = [...(c.students || [])].sort((a, b) => (a.last || '').localeCompare(b.last || '') || (a.first || '').localeCompare(b.first || ''));
+    const tag = (s, f, label, tip) => `<button class="tag${s[f] ? '' : ' hov'}" data-f="${f}" aria-pressed="${!!s[f]}" title="${tip}">${label}</button>`;
     tb.innerHTML = studs.map(s => `<tr data-sid="${esc(s.id)}">
       <td><input data-f="first" value="${esc(s.first || '')}" aria-label="First name"></td>
       <td><input data-f="last" value="${esc(s.last || '')}" aria-label="Last name"></td>
       <td><input data-f="nick" value="${esc(s.nick || '')}" aria-label="Goes by" placeholder="—"></td>
-      <td class="c"><input type="checkbox" data-f="exempt" ${s.exempt ? 'checked' : ''} aria-label="Skip cold call"></td>
-      <td class="c"><input type="checkbox" data-f="front" ${s.front ? 'checked' : ''} aria-label="Front row"></td>
-      <td class="c tally"><button class="ic" data-t="-1" aria-label="Minus one">−</button><b>${s.tally || 0}</b><button class="ic" data-t="1" aria-label="Plus one">+</button></td>
-      <td class="c"><button class="ic danger" data-del aria-label="Remove student">✕</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No students yet. Add them below or paste a list.</td></tr>';
+      <td class="c"><span class="tally"><button class="ic hov" data-t="-1" aria-label="Minus one">${icon('minus')}</button><b>${s.tally || 0}</b><button class="ic hov" data-t="1" aria-label="Plus one">${icon('plus')}</button></span></td>
+      <td class="r"><span class="tags">${tag(s, 'exempt', 'Skip cold call', 'Never cold called')}${tag(s, 'front', 'Front row', 'Seat near the board when shuffling')}</span></td>
+      <td class="c"><button class="ic danger hov" data-del aria-label="Remove student" title="Remove student">${icon('x')}</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No students yet. Add them below or paste a list.</td></tr>';
   }
 
   const editStudent = (sid, fn) => patchClass(cid(), c => { const s = (c.students || []).find(x => x.id === sid); if (s) fn(s, c); });
   $('#rsTable').addEventListener('change', e => {
-    const tr = e.target.closest('tr[data-sid]'); if (!tr) return; const f = e.target.dataset.f; if (!f) return;
-    editStudent(tr.dataset.sid, s => { s[f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value.trim(); });
+    const tr = e.target.closest('tr[data-sid]'); if (!tr) return; const f = e.target.dataset.f; if (!f || e.target.tagName !== 'INPUT') return;
+    editStudent(tr.dataset.sid, s => { s[f] = e.target.value.trim(); });
   });
-  let delArm = {};
   $('#rsTable').addEventListener('click', e => {
     const tr = e.target.closest('tr[data-sid]'); if (!tr) return; const sid = tr.dataset.sid;
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.t) editStudent(sid, s => { s.tally = Math.max(0, (s.tally || 0) + Number(b.dataset.t)); });
-    if (b.hasAttribute('data-del')) {
-      if (Date.now() - (delArm[sid] || 0) > 3000) { delArm[sid] = Date.now(); b.textContent = 'Sure?'; b.classList.add('wide'); setTimeout(() => { b.textContent = '✕'; b.classList.remove('wide'); }, 3000); return; }
-      patchClass(cid(), c => {
-        c.students = c.students.filter(x => x.id !== sid);
-        Object.keys(c.seats || {}).forEach(d => { if (c.seats[d] === sid) delete c.seats[d]; });
-        c.called = (c.called || []).filter(x => x !== sid);
-        c.apart = (c.apart || []).filter(p => p.a !== sid && p.b !== sid);
-      });
-    }
+    if (b.classList.contains('tag')) { const f = b.dataset.f; editStudent(sid, s => { s[f] = !s[f]; }); }
+    if (b.hasAttribute('data-del')) confirmTap(b, 'Remove?', () => patchClass(cid(), c => {
+      c.students = c.students.filter(x => x.id !== sid);
+      Object.keys(c.seats || {}).forEach(d => { if (c.seats[d] === sid) delete c.seats[d]; });
+      c.called = (c.called || []).filter(x => x !== sid);
+      c.apart = (c.apart || []).filter(p => p.a !== sid && p.b !== sid);
+    }));
   });
   $('#rsAdd').addEventListener('submit', e => {
     e.preventDefault();
@@ -107,16 +112,13 @@ export function mountRoster(root, ctx) {
     setClass(id, { name, roomId, students: [], seats: {}, locked: [], apart: [], called: [], banner: { text: '', on: false }, agenda: { title: 'Today', items: [], on: true } });
     $('#rsNewClass').value = ''; ctx.setClassId(id);
   });
-  let resetArm = 0;
   $('#rsResetTally').addEventListener('click', e => {
-    if (Date.now() - resetArm > 3000) { resetArm = Date.now(); e.target.textContent = 'Tap again to reset counts'; setTimeout(() => e.target.textContent = 'Reset participation counts', 3000); return; }
-    patchClass(cid(), c => c.students.forEach(s => s.tally = 0)); e.target.textContent = 'Reset participation counts';
+    const b = e.currentTarget;
+    confirmTap(b, 'Tap again to reset counts', () => { patchClass(cid(), c => c.students.forEach(s => { s.tally = 0; })); b.closest('details').open = false; });
   });
-  let delClsArm = 0;
   $('#rsDelClass').addEventListener('click', e => {
-    const c = S.classes[cid()]; if (!c) return;
-    if (Date.now() - delClsArm > 4000) { delClsArm = Date.now(); e.target.textContent = `Tap again to delete ${c.name} and its roster`; setTimeout(() => e.target.textContent = 'Delete this class', 4000); return; }
-    const id = cid(); setClass(id, null); ctx.setClassId(Object.keys(S.classes)[0] || null); e.target.textContent = 'Delete this class';
+    const c = S.classes[cid()]; if (!c) return; const b = e.currentTarget;
+    confirmTap(b, `Tap again to delete ${c.name} and its roster`, () => { const id = cid(); setClass(id, null); ctx.setClassId(Object.keys(S.classes)[0] || null); b.closest('details').open = false; }, 4000);
   });
 
   onChange(() => { if (!root.hidden) render(); });

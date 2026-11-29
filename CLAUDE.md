@@ -1,0 +1,55 @@
+# Room 239 Classroom: handoff notes for Claude sessions
+
+Read this first. More than one person (and more than one Claude session) edits this repo, so keep this file current: when you finish a piece of work, update **Status** and **Next up** below in the same commit.
+
+## What it is
+A classroom tool for a high school teacher, served at room239.com (GitHub Pages from `main`, `CNAME` file). Plain HTML, CSS and JS modules. No build step, no package.json, no tests. Edit the files and reload.
+
+Three views, chosen by URL hash (`js/app.js` router):
+- `#teacher` (default): the workspace, with tabs Live, Seating, Roster, Schedule and Settings
+- `#projector`: the student-facing screen (press F for full screen)
+- `#remote`: the phone remote, with bottom tabs Live, Screen and Students
+
+## Data and privacy
+- No student data lives in this repo. Rosters live in a private Firebase project (`js/config.js`, public by design; access is controlled by Firebase Auth and Firestore rules). Never commit real student names, including in screenshots or test fixtures.
+- `js/store.js` has three modes: `firebase` (GitHub Pages), `cloud` (inside a Claude artifact, via `window.claude.use('db')`) and `local` (browser only). Docs are `app/config`, `live/state`, `classes/<id>` and `rooms/<id>`.
+- Projector privacy: it shows display names only, never last names, tallies or flags.
+
+## Files
+| File | Role |
+|---|---|
+| `js/app.js` | Router, workspace shell (one top bar: brand, tabs, sync status, "Open projector" split button with link menu), remote mount, onboarding, sign-in |
+| `js/ui.js` | Shared UI helpers: `icon(name)` inline SVG set, `initMenus()` for `<details class="menu">` pop-ups, `confirmTap()` for two-tap destructive buttons, `flashLabel()` |
+| `js/live.js` | Live dashboard and phone remote (same DOM; `remote: true` adds `.is-remote` and bottom tabs via `data-rt` / `data-tab`) |
+| `js/actions.js` | Shared actions: cold call, pass, timer, blank, widgets, live class |
+| `js/projector.js` | Student screen |
+| `js/seating.js`, `js/roomview.js`, `js/pdf.js` | Seating builder, room drawing, printable sub chart |
+| `js/roster.js`, `js/schedule.js`, `js/settings.js` | The other tabs |
+| `js/util.js` | Pure helpers (schedule detection, names, shuffle, `keyName`) |
+| `js/calendar.js` | 2026–27 A–G block rotation calendar |
+| `app.css` | All styles. The header comment explains the design rules; tokens are on `:root` with `light-dark()` for dark mode |
+
+## Design rules (from the Nov 2026 redesign; keep to them)
+- Font: Atkinson Hyperlegible Next. Use 500 for controls, 600 for headings and 700 only for names. Its slashed zero is built in and can't be turned off; that's accepted.
+- White cards (`.card`) on a grey page (`--page`). Use brand green only for the one main action and for "on" states.
+- One control per kind of choice: `.sw` switch for on/off, `.seg` segmented for pick-one, `<details class="menu">` for rare actions, `.btn.quiet` / `.ic` for minor ones.
+- Don't add duplicate toggles. Each projector element has exactly one switch on the Live tab's "On the projector" card. Banner and agenda use the class's `banner.on` / `agenda.on`; the switch also turns `live.widgets.banner/agenda` back on if an older setup had them off. Chart and timer use `live.widgets`.
+- "Follow the bell schedule" (`live.auto`) is an item in the Live class picker menu. Projector theme lives in Settings only.
+- Pass, +1 and Done appear only once a student has been called. Timer ±1 buttons appear only while it runs.
+- Destructive actions take two taps (`confirmTap`) and live in ⋯ menus.
+- Roll animation is one setting: Instant (rollLen 0), Quick (2), Standard (3.5, near miss) or Dramatic (5.5, near miss). `actions.coldCall` uses `rollLen ?? 3.5`, so 0 means instant.
+
+## Status (last updated 2026-11-29)
+Done in the redesign: shared visual system, Live tab, phone remote, Settings, Roster (tags and hover actions, ⋯ menu), seating desks show hatching instead of "leave empty" text.
+
+## Next up
+- **Seating tab** still has the old toolbar and side panel. Plan: put Clear and room actions in ⋯ menus, fold "Shuffle rules" and "Saved arrangements" into `details.fold` cards, add a legend under the canvas (`.sb-legend` CSS already exists).
+- **Schedule tab**: show bell times read-only with an Edit button, remove the duplicate auto-switch (it's in the Live picker now), show 5 upcoming days instead of 10, and put "Remove the calendar" in a ⋯ menu.
+- Check dark mode and phone widths on every tab after changes.
+
+## How to check your work
+No server is needed. To test without Firebase, serve the folder and swap `js/config.js` to `export const FIREBASE_CONFIG = null;` **without committing it**, or intercept that file in Playwright. That puts the app in local mode, where onboarding creates fake data. Take screenshots at 1440 wide and 390 wide, and watch the console for errors.
+
+## Git
+- Work on a feature branch and open a PR into `main`. Pushing to `main` publishes the live site.
+- Write short commit messages that say what changed for the teacher.

@@ -97,7 +97,7 @@ export function mountSeating(root, ctx) {
         if (it.kind !== 'desk') return `<span class="lbl">${esc(it.label || KINDS[it.kind])}</span>`;
         const s = studs[seats[it.id]];
         const badges = `${locked.includes(it.id) ? '<i class="bdg lock" title="Locked seat"><svg viewBox="0 0 24 24" width="1em" height="1em"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></i>' : ''}${s?.front ? '<i class="bdg" title="Front-row priority">★</i>' : ''}`;
-        return `<span class="num">${esc(it.label || '')}</span>${badges}${s ? `<span class="nm">${esc(shortName(s))}</span>` : (it.skip ? '<span class="lbl small">leave empty</span>' : '')}`;
+        return `<span class="num">${esc(it.label || '')}</span>${badges}${s ? `<span class="nm">${esc(shortName(s))}</span>` : ''}`;
       },
       cls: it => [ui.sel === it.id ? 'sel' : '', it.kind === 'desk' && !seats[it.id] ? 'emptyd' : '', locked.includes(it.id) ? 'locked' : ''].join(' ')
     });

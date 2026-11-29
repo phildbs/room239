@@ -1,254 +1,450 @@
 // Live controls: the teacher dashboard ("Live" tab) and the phone remote (#remote).
-import { S, onChange, patchClass, patchConfig } from './store.js';
-import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf } from './util.js';
+// One switch per thing on the projector, sitting next to that thing's content.
+import { S, onChange, patchClass } from './store.js';
+import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf, toMin, keyName } from './util.js';
 import * as A from './actions.js';
+import { icon, confirmTap, flashLabel } from './ui.js';
 
-export function mountLive(root, { compact = false } = {}) {
-  let boardTab = 'agenda';
+const PRESETS = [1, 3, 5, 10, 15];
+const plain = s => String(s || '').replace(/\*\*|__|\*/g, '').replace(/\s+/g, ' ').trim();
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+export function mountLive(root, { remote = false, status = null, workspaceUrl = '' } = {}) {
+  const open = { banner: false, agenda: true, att: false };
+  try { Object.assign(open, JSON.parse(localStorage.getItem('room239-live-open') || '{}')); } catch (e) {}
+  const saveOpen = () => { try { localStorage.setItem('room239-live-open', JSON.stringify(open)); } catch (e) {} };
+
   root.innerHTML = `
-  <div class="dash${compact ? ' in-ws' : ''}">
-    <section class="today" aria-label="Today">
-      <div class="today-top">
-        <div><h2 id="lvDate"></h2><p id="lvNow" class="today-now"></p></div>
-        <div class="onproj">
-          <label for="lvClass">On the projector</label>
-          <div class="onproj-row"><select id="lvClass"></select><label class="sw sm"><input type="checkbox" id="lvAuto"><span>Auto</span></label></div>
-        </div>
+  <div class="dash${remote ? ' is-remote' : ''}" data-tab="live">
+    <header class="ctx">
+      <div class="ctx-when"><h2 id="lvDate"></h2><p id="lvNow"></p></div>
+      <div class="ctx-proj">
+        <details class="menu" id="lvPick">
+          <summary class="btn pick" aria-label="Class on the projector">${icon('monitor')}<span class="nm" id="lvPickName"></span>${icon('chev')}</summary>
+          <div class="menu-pop" id="lvPickPop"></div>
+        </details>
+        <span class="pick-sub" id="lvPickSub"></span>
+        <span class="sync rm-only" id="lvSync" hidden></span>
       </div>
-      <ol class="blocks" id="lvBlocks"></ol>
-    </section>
+      <button class="btn icon blank2" id="lvBlack2" aria-pressed="false" aria-label="Blank the projector" title="Blank the projector">${icon('eyeOff')}</button>
+    </header>
+    <div class="blank-note" id="lvBlankNote" role="status" hidden>${icon('eyeOff')}<span>The projector is blank.</span><button class="btn small" id="lvUnblank">Show screen</button></div>
+    <ol class="day" id="lvBlocks" aria-label="Today's blocks" hidden></ol>
 
     <div class="dash-grid">
-      <div class="dash-main">
-        <section class="card call">
-          <div class="call-who"><div class="lv-who" id="lvWho">Ready</div><div class="muted" id="lvLeft"></div></div>
-          <button class="btn big go" id="lvCall">Cold call</button>
-          <div class="btnrow center">
-            <button class="btn" id="lvPass">Pass · roll again</button>
-            <button class="btn" id="lvPlus">+1 participation</button>
-            <button class="btn" id="lvDone">Done</button>
+      <div class="dash-col">
+        <section class="card call" data-rt="live" aria-label="Cold call">
+          <div class="card-head"><h3>Cold call</h3><span class="sub rm-only" id="lvLeftR"></span>
+            <details class="menu"><summary class="ic" aria-label="More cold call options">${icon('more')}</summary>
+              <div class="menu-pop"><button class="mi" id="lvRound" data-keep>${icon('reset')}Start a new round</button></div></details>
           </div>
-          <button class="btn ghost small" id="lvRound">Start a new round</button>
+          <div class="who idle" id="lvWho" aria-live="polite">Ready</div>
+          <p class="who-sub" id="lvSub"></p>
+          <button class="btn go big" id="lvCall"><span id="lvCallTx">Cold call</span><kbd id="lvKbd" hidden></kbd></button>
+          <div class="call-slot" id="lvActsWrap" hidden><div class="call-acts">
+            <button class="btn" id="lvPass" title="Pass and roll again">Pass</button>
+            <button class="btn soft" id="lvPlus" title="Add a participation point">+1</button>
+            <button class="btn" id="lvDone" title="Close the spotlight">Done</button>
+          </div></div>
+          <div class="prog" id="lvProg"><span id="lvLeft"></span><div class="bar"><i id="lvBar"></i></div></div>
         </section>
 
-        <section class="card timer">
-          <div class="timer-row">
-            <div class="lv-tval" id="lvTVal">5:00</div>
-            <div class="timer-ctl">
-              <button class="btn go" id="lvTGo">Start</button>
-              <button class="btn" id="lvTReset">Reset</button>
-            </div>
+        <section class="card timer" data-rt="live" aria-label="Timer">
+          <div class="card-head"><h3>Timer</h3>
+            <details class="menu"><summary class="menu-tx"><span id="lvModeTx">Countdown</span>${icon('chev')}</summary>
+              <div class="menu-pop">
+                <button class="mi" data-mode="down" role="menuitemradio">${icon('timer')}Countdown${icon('check', 'tick')}</button>
+                <button class="mi" data-mode="up" role="menuitemradio">${icon('reset')}Stopwatch${icon('check', 'tick')}</button>
+              </div></details>
           </div>
-          <div class="chips" id="lvPresets">${[1, 2, 3, 5, 10, 15].map(m => `<button class="chipbtn" data-min="${m}">${m}m</button>`).join('')}
-            <button class="chipbtn" id="lvTMinus" aria-label="Minus one minute">−1</button><button class="chipbtn" id="lvTPlus" aria-label="Plus one minute">+1</button>
-            <span class="custom"><input id="lvTMin" type="number" min="0.5" max="180" step="0.5" inputmode="decimal" aria-label="Custom minutes" placeholder="min"><button class="chipbtn" id="lvTSet">Set</button></span></div>
-          <div class="seg small" id="lvTMode"><button data-v="down">Countdown</button><button data-v="up">Stopwatch</button></div>
+          <div class="timer-row">
+            <div class="tval" id="lvTVal">5:00</div>
+            <button class="btn icon" id="lvTMinus" aria-label="One minute less" title="One minute less">${icon('minus')}</button>
+            <button class="btn icon" id="lvTPlus" aria-label="One minute more" title="One minute more">${icon('plus')}</button>
+            <button class="btn go" id="lvTGo"></button>
+            <button class="btn icon" id="lvTReset" aria-label="Reset timer" title="Reset">${icon('reset')}</button>
+          </div>
+          <div class="seg presets" id="lvPresets">${PRESETS.map(m => `<button data-min="${m}">${m}<span class="u">min</span></button>`).join('')}<button data-custom>Custom</button></div>
+          <form class="tcustom" id="lvCustom" hidden><input id="lvTMin" type="number" min="0.5" max="180" step="0.5" inputmode="decimal" placeholder="Minutes" aria-label="Minutes"><button class="btn" type="submit">Set</button><button class="btn quiet" type="button" id="lvCustomX">Cancel</button></form>
+        </section>
+
+        <section class="card peek" data-rt="live" id="lvPeek" aria-label="Agenda">
+          <div class="card-head"><span class="hint" id="lvPeekSum"></span><button class="btn ghost small" data-go="screen" data-open-agenda>Edit</button></div>
+          <label class="peek-now"><input type="checkbox" class="ck" id="lvPeekCk"><span id="lvPeekTx"></span></label>
+          <p class="peek-next" id="lvPeekNext"></p>
         </section>
       </div>
 
-      <div class="dash-side">
-        <section class="card board">
-          <div class="board-tabs" role="tablist">
-            <button role="tab" data-bt="agenda">Agenda</button>
-            <button role="tab" data-bt="banner">Banner</button>
-          </div>
-          <div class="board-pane" data-pane="agenda">
-            <div class="inlrow"><input id="lvATitle" class="title-in" placeholder="Today" aria-label="Agenda title"><label class="sw sm"><input type="checkbox" id="lvAOn"><span>Show</span></label></div>
-            <ul class="ag-edit" id="lvAList"></ul>
-            <form class="ag-add" id="lvAAdd"><input id="lvANew" placeholder="Add an item" aria-label="New agenda item"><button class="btn" type="submit">Add</button></form>
-            <div class="btnrow"><button class="btn ghost small" id="lvAUncheck">Uncheck all</button><button class="btn ghost small" id="lvAClear">Clear list</button></div>
-          </div>
-          <div class="board-pane" data-pane="banner" hidden>
-            <textarea id="lvBText" rows="3" placeholder="Warm-up: write three sentences about…"></textarea>
-            <div class="inlrow between"><span class="muted small">**bold** or *italics*</span><label class="sw sm"><input type="checkbox" id="lvBOn"><span>Show</span></label></div>
-          </div>
+      <div class="dash-col">
+        <section class="card screen" data-rt="screen" aria-label="On the projector">
+          <div class="card-head"><h3>On the projector</h3><button class="btn small" id="lvBlack"></button></div>
+          <ul class="els">
+            <li class="el" data-el="chart"><div class="el-row"><span class="el-ico">${icon('grid')}</span><div class="el-tx"><b>Seating chart</b><span id="lvChartSub"></span></div><label class="sw"><input type="checkbox" data-show="chart" aria-label="Show the seating chart"></label></div></li>
+            <li class="el" data-el="banner"><div class="el-row"><span class="el-ico">${icon('banner')}</span><button class="el-tx" data-open="banner" aria-expanded="false" aria-controls="lvBody-banner"><b>Banner ${icon('chev')}</b><span id="lvBannerSub"></span></button><label class="sw"><input type="checkbox" data-show="banner" aria-label="Show the banner"></label></div>
+              <div class="el-body" id="lvBody-banner"><textarea id="lvBText" rows="3" placeholder="Warm-up: write three sentences about…" aria-label="Banner text"></textarea><p class="hint">Use **bold** or *italics*.</p></div></li>
+            <li class="el" data-el="agenda"><div class="el-row"><span class="el-ico">${icon('agenda')}</span><button class="el-tx" data-open="agenda" aria-expanded="true" aria-controls="lvBody-agenda"><b>Agenda ${icon('chev')}</b><span id="lvAgendaSub"></span></button><label class="sw"><input type="checkbox" data-show="agenda" aria-label="Show the agenda"></label></div>
+              <div class="el-body" id="lvBody-agenda">
+                <input class="ag-title" id="lvATitle" placeholder="Today" aria-label="Agenda title">
+                <ul class="ag-edit" id="lvAList"></ul>
+                <form class="ag-add" id="lvAAdd">${icon('plus')}<input id="lvANew" placeholder="Add item" aria-label="New agenda item" enterkeyhint="done" autocomplete="off"></form>
+                <div class="ag-foot"><button class="btn quiet small" id="lvAUncheck" type="button">Uncheck all</button><button class="btn quiet small" id="lvAClear" type="button">Clear list</button></div>
+              </div></li>
+            <li class="el" data-el="timer"><div class="el-row"><span class="el-ico">${icon('timer')}</span><div class="el-tx"><b>Timer</b><span id="lvTimerSub"></span></div><label class="sw"><input type="checkbox" data-show="timer" aria-label="Show the timer"></label></div></li>
+          </ul>
+          ${remote && workspaceUrl ? `<div><a class="btn quiet small" href="${esc(workspaceUrl)}" target="_blank" rel="noopener">${icon('external')}Open the full workspace</a></div>` : ''}
         </section>
 
-        <section class="card screen">
-          <h3>Projector</h3>
-          <div class="pills">
-            <label class="pillt"><input type="checkbox" data-w="chart"><span>Seating chart</span></label>
-            <label class="pillt"><input type="checkbox" data-w="banner"><span>Banner</span></label>
-            <label class="pillt"><input type="checkbox" data-w="agenda"><span>Agenda</span></label>
-            <label class="pillt"><input type="checkbox" data-w="timer"><span>Timer</span></label>
+        <section class="card att-card" id="lvAttBox" data-rt="live students" aria-label="Attendance">
+          <button class="att-head" id="lvAttHead" aria-expanded="false"><span class="el-ico">${icon('users')}</span><b>Attendance</b><span class="muted small" id="lvAttSum"></span>${icon('chev', 'chev')}</button>
+          <div class="att-body">
+            <p class="hint">Tap a name to mark them absent. Cold call skips them and saves their turn.</p>
+            <div class="att" id="lvAtt"></div>
+            <div><button class="btn quiet small" id="lvAllHere">Mark everyone here</button></div>
           </div>
-          <div class="inlrow between"><button class="btn" id="lvBlack">Blank screen</button>
-            <div class="seg small" id="lvTheme"><button data-v="chalk">Chalk</button><button data-v="day">Light</button><button data-v="hc">Bold</button></div></div>
         </section>
-
-        <details class="card att-card" id="lvAttBox">
-          <summary><span>Attendance</span><span class="muted small" id="lvAttSum"></span></summary>
-          <p class="muted small">Tap a name to mark absent. Cold call skips them and saves their turn.</p>
-          <div class="att" id="lvAtt"></div>
-          <button class="btn ghost small" id="lvAllHere">Mark everyone here</button>
-        </details>
       </div>
     </div>
+
+    <nav class="rtabs" aria-label="Remote sections">
+      <button data-rtab="live" aria-selected="true">${icon('hand')}Live</button>
+      <button data-rtab="screen" aria-selected="false">${icon('monitor')}Screen</button>
+      <button data-rtab="students" aria-selected="false">${icon('users')}Students</button>
+    </nav>
   </div>`;
 
   const $ = s => root.querySelector(s);
+  const dash = $('.dash');
   const cid = () => A.liveClassId();
   const focused = n => document.activeElement === n;
-  let flash = 0, rt = 0;
-  const say = msg => { $('#lvWho').textContent = msg; flash = Date.now(); };
+  const sortedClasses = () => Object.entries(S.classes).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || ''));
+  let flash = 0, rt = 0, dragging = false, customOpen = false, focusNext = null;
+  const say = msg => { const w = $('#lvWho'); w.textContent = msg; w.className = 'who msg'; flash = Date.now(); clearTimeout(say.t); say.t = setTimeout(render, 2600); };
 
-  function renderToday() {
-    const p = detectPeriod(S.config, new Date(), S.classes);
-    $('#lvDate').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
-    const nowCls = p.now?.classId && S.classes[p.now.classId];
+  // ---------- render ----------
+  function renderContext(cls) {
+    const now = new Date();
+    const p = detectPeriod(S.config, now, S.classes);
+    const m = now.getHours() * 60 + now.getMinutes();
+    const nameOf = x => (x.classId && S.classes[x.classId]?.name) || (x.block ? (x.block === 'H' ? 'Homeroom' : `${x.block} Block`) : x.name);
+    $('#lvDate').textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    const started = (p.periods || []).some(x => x.end && toMin(x.end) <= m);
     $('#lvNow').textContent = p.kind === 'off' ? p.label
-      : p.now ? `${p.now.name}${nowCls ? ` · ${nowCls.name}` : ''} · until ${fmtClock(p.now.end)}`
-      : p.next ? `Next: ${p.next.name} at ${fmtClock(p.next.start)}`
+      : p.now ? `${nameOf(p.now)} until ${fmtClock(p.now.end)}`
+      : p.next ? `${started ? 'Between periods' : 'Before school'} · ${nameOf(p.next)} starts at ${fmtClock(p.next.start)}`
       : p.kind === 'rotation' && !p.periods.some(x => x.start) ? 'Add bell times on the Schedule tab to switch classes automatically'
-      : p.kind === 'rotation' ? 'School day is over'
-      : S.config?.rotation ? '' : 'Load the block calendar on the Schedule tab';
+      : p.kind === 'rotation' || p.kind === 'fixed' ? 'The school day is over'
+      : 'Load the block calendar on the Schedule tab';
+
     const mine = new Set(Object.values(S.classes).map(blockOf).filter(Boolean));
     const bl = $('#lvBlocks');
-    bl.hidden = !p.periods?.length || p.kind !== 'rotation';
-    bl.innerHTML = (p.periods || []).map(x => `<li class="${mine.has(x.block) ? 'mine' : ''}${p.now?.id === x.id ? ' now' : ''}"><b>${x.block === 'H' ? 'HR' : esc(x.block)}</b><span>${x.start ? esc(fmtClock(x.start).replace(/ [AP]M$/, '')) : 'P' + x.n}</span></li>`).join('');
+    const showDay = p.kind === 'rotation' && p.periods?.length > 0;
+    bl.hidden = !showDay;
+    if (showDay) {
+      const html = p.periods.map(x => {
+        const isNow = p.now?.id === x.id, isNext = !p.now && p.next?.id === x.id;
+        const past = !isNow && x.end && toMin(x.end) <= m;
+        const c = [mine.has(x.block) ? 'mine' : '', past ? 'past' : '', isNow ? 'now' : '', isNext ? 'next' : ''].join(' ').trim();
+        return `<li class="${c}" title="${esc(nameOf(x))}"><b>${x.block === 'H' ? 'HR' : esc(x.block)}</b><span>${x.start ? esc(fmtClock(x.start).replace(/ [AP]M$/, '')) : 'P' + x.n}</span>${isNow ? '<em>Now</em>' : isNext ? '<em>Next</em>' : ''}</li>`;
+      }).join('');
+      if (bl.dataset.h !== html) { bl.innerHTML = html; bl.dataset.h = html; }
+    }
+
+    // class picker
+    const auto = !!S.live.auto;
+    $('#lvPickName').textContent = cls?.name || 'No classes yet';
+    const sub = $('#lvPickSub');
+    sub.dataset.auto = auto;
+    sub.textContent = remote ? (auto ? 'On the projector · follows the schedule' : 'On the projector · picked by hand') : (auto ? 'Follows the bell schedule' : 'Picked by hand');
+    const pop = $('#lvPickPop');
+    const items = `<div class="mlabel">Show on the projector</div>
+      <button class="mi" data-pick="auto" role="menuitemradio" aria-checked="${auto}">${icon('calendar')}<span class="mtx">Follow the bell schedule<small>Changes class when the period changes</small></span>${icon('check', 'tick')}</button>
+      <div class="msep"></div>` + sortedClasses().map(([id, c]) => `<button class="mi" data-pick="${esc(id)}" role="menuitemradio" aria-checked="${!auto && id === cid()}">${esc(c.name || 'Class')}${icon('check', 'tick')}</button>`).join('');
+    if (pop.dataset.h !== items) { pop.innerHTML = items; pop.dataset.h = items; }
+    if (status) { const s = $('#lvSync'); status(s); s.hidden = s.dataset.k === 'ok'; }
   }
 
   function render() {
     const live = S.live; const cls = S.classes[cid()]; const st = A.settings();
-    const opts = Object.entries(S.classes).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || ''));
-    const sel = $('#lvClass');
-    const optHTML = opts.map(([id, c]) => `<option value="${esc(id)}">${esc(c.name || 'Class')}</option>`).join('') || '<option>No classes yet</option>';
-    if (sel.dataset.h !== optHTML) { sel.innerHTML = optHTML; sel.dataset.h = optHTML; }
-    sel.value = cid() || '';
-    $('#lvAuto').checked = !!live.auto;
-    renderToday();
+    renderContext(cls);
+    const byId = Object.fromEntries((cls?.students || []).map(s => [s.id, s]));
+
+    // blank screen
+    const black = !!live.black;
+    $('#lvBlack').innerHTML = black ? `${icon('eye')}<span>Show screen</span>` : `${icon('eyeOff')}<span>Blank screen</span>`;
+    $('#lvBlack').classList.toggle('go', black);
+    $('#lvBlack2').setAttribute('aria-pressed', black);
+    $('#lvBlack2').innerHTML = icon(black ? 'eye' : 'eyeOff');
+    $('#lvBlankNote').hidden = !black;
 
     // cold call
     const rolling = A.isRolling();
     const spot = live.spot && live.spot.cls === cid() ? live.spot : null;
-    const byId = Object.fromEntries((cls?.students || []).map(s => [s.id, s]));
-    if (Date.now() - flash > 2500) {
-      if (rolling) $('#lvWho').textContent = 'Rolling…';
-      else if (spot) $('#lvWho').textContent = spot.ids.map(id => byId[id] ? fullName(byId[id]) : '').join(' & ');
-      else $('#lvWho').textContent = 'Ready';
-    }
     const { left, total } = A.leftThisRound(cls);
-    $('#lvLeft').textContent = total ? `${left} of ${total} left this round` + (spot && !rolling && byId[spot.ids[0]] ? ` · ${byId[spot.ids[0]].tally || 0} participation` : '') : 'Seat students on the Seating tab to use cold call';
+    const who = $('#lvWho');
+    if (Date.now() - flash > 2500) {
+      if (!cls) { who.textContent = 'No class yet'; who.className = 'who msg'; }
+      else if (!total) { who.textContent = 'No one to call yet'; who.className = 'who msg'; }
+      else if (rolling) { who.textContent = 'Rolling…'; who.className = 'who idle'; }
+      else if (spot) { who.textContent = spot.ids.map(id => byId[id] ? fullName(byId[id]) : '').join(' & '); who.className = 'who'; }
+      else { who.textContent = 'Ready'; who.className = 'who idle'; }
+    }
+    const one = spot && !rolling && spot.ids.length === 1 && byId[spot.ids[0]];
+    $('#lvSub').textContent = !cls ? '' : !total ? (remote ? 'Seat students in the workspace first.' : 'Seat students on the Seating tab to use cold call.')
+      : one ? plural(one.tally || 0, 'participation point') : '';
     $('#lvCall').disabled = rolling || !total;
+    $('#lvCallTx').textContent = spot && !rolling ? 'Call next' : 'Cold call';
+    const key = (st.keys?.call || [])[0];
+    $('#lvKbd').hidden = remote || !key;
+    if (key) $('#lvKbd').textContent = keyName(key);
+    $('#lvActsWrap').hidden = !spot;
     $('#lvPass').hidden = st.pass === false;
-    $('#lvPass').disabled = rolling || !spot;
-    $('#lvPlus').disabled = rolling || !spot;
-    $('#lvDone').disabled = rolling || !spot;
+    ['#lvPass', '#lvPlus', '#lvDone'].forEach(s => { $(s).disabled = rolling || !spot; });
+    $('#lvProg').hidden = !total;
+    $('#lvLeft').textContent = left ? `${left} of ${total} left this round` : 'Everyone has had a turn';
+    $('#lvBar').style.width = total ? `${((total - left) / total) * 100}%` : '0';
+    $('#lvLeftR').textContent = total ? `${left} of ${total} left` : '';
     clearTimeout(rt);
     if (rolling) rt = setTimeout(render, A.rollingUntil() - Date.now() + 60);
 
     // timer
     const t = live.timer;
-    root.querySelectorAll('#lvTMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === t.mode));
-    $('#lvPresets').hidden = t.mode === 'up';
-    $('#lvTGo').textContent = t.running ? 'Pause' : 'Start';
+    const up = t.mode === 'up';
+    $('#lvModeTx').textContent = up ? 'Stopwatch' : 'Countdown';
+    root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-checked', b.dataset.mode === t.mode));
+    $('#lvPresets').hidden = up;
+    const mins = t.dur / 60000;
+    root.querySelectorAll('#lvPresets [data-min]').forEach(b => b.setAttribute('aria-pressed', !up && +b.dataset.min === mins));
+    root.querySelector('#lvPresets [data-custom]').setAttribute('aria-pressed', !up && (customOpen || !PRESETS.includes(mins)));
+    $('#lvCustom').hidden = up || !customOpen;
     tick();
 
-    // board
-    root.querySelectorAll('[data-bt]').forEach(b => b.setAttribute('aria-selected', b.dataset.bt === boardTab));
-    root.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== boardTab);
-    const b = cls?.banner || {};
-    $('#lvBOn').checked = !!b.on;
-    if (!focused($('#lvBText'))) $('#lvBText').value = b.text || '';
-    const ag = cls?.agenda || {};
-    $('#lvAOn').checked = ag.on !== false;
-    if (!focused($('#lvATitle'))) $('#lvATitle').value = ag.title || '';
-    const list = $('#lvAList');
+    // on the projector
+    const w = live.widgets || {};
+    const b = cls?.banner || {}; const ag = cls?.agenda || {};
     const items = ag.items || [];
+    const shown = { chart: w.chart !== false, banner: w.banner !== false && !!b.on, agenda: w.agenda !== false && ag.on !== false, timer: w.timer !== false };
+    root.querySelectorAll('[data-show]').forEach(i => {
+      i.checked = shown[i.dataset.show];
+      i.disabled = !cls && (i.dataset.show === 'banner' || i.dataset.show === 'agenda');
+      i.closest('.el').classList.toggle('off', !i.checked);
+    });
+    const seated = Object.values(cls?.seats || {}).filter(id => byId[id]).length;
+    $('#lvChartSub').textContent = !cls ? 'No class yet' : seated ? `${plural(seated, 'student')} seated` : 'No one seated yet';
+    $('#lvBannerSub').textContent = plain(b.text) || 'Nothing written yet';
+    const done = items.filter(i => i.done).length;
+    $('#lvAgendaSub').textContent = items.length ? `${ag.title || 'Today'} · ${done} of ${items.length} done` : 'No items yet';
+    ['banner', 'agenda'].forEach(k => {
+      $('#lvBody-' + k).hidden = !open[k];
+      root.querySelector(`[data-open="${k}"]`).setAttribute('aria-expanded', open[k]);
+    });
+    if (!focused($('#lvBText'))) $('#lvBText').value = b.text || '';
+    if (!focused($('#lvATitle'))) $('#lvATitle').value = ag.title || '';
+    renderAgenda(items);
+    $('#lvAUncheck').hidden = !done;
+    $('#lvAClear').hidden = !items.length;
+
+    // agenda peek (phone)
+    const cur = items.find(i => !i.done);
+    const nxt = cur ? items.slice(items.indexOf(cur) + 1).find(i => !i.done) : null;
+    $('#lvPeek').hidden = !items.length;
+    $('#lvPeekSum').textContent = `Agenda · ${done} of ${items.length} done`;
+    $('#lvPeekTx').textContent = cur ? plain(cur.text) : 'All done';
+    $('#lvPeekCk').checked = !cur; $('#lvPeekCk').disabled = !cur; $('#lvPeekCk').dataset.id = cur?.id || '';
+    $('#lvPeekNext').textContent = nxt ? `Then: ${plain(nxt.text)}` : '';
+
+    // attendance
+    const abs = A.absentToday(cls);
+    const studs = [...(cls?.students || [])].sort((a, b2) => (a.first || '').localeCompare(b2.first || ''));
+    $('#lvAttSum').textContent = !studs.length ? 'No students yet' : abs.length ? `${abs.length} absent` : `All ${studs.length} here`;
+    const attHTML = studs.map(s => `<button class="attb${abs.includes(s.id) ? ' off' : ''}" data-sid="${esc(s.id)}" aria-pressed="${abs.includes(s.id)}">${esc(shortName(s))}</button>`).join('') || '<p class="muted">No students in this class yet.</p>';
+    const att = $('#lvAtt'); if (att.dataset.h !== attHTML) { att.innerHTML = attHTML; att.dataset.h = attHTML; }
+    $('#lvAllHere').hidden = !abs.length;
+    $('#lvAttBox').classList.toggle('open', !remote && open.att);
+    $('#lvAttHead').setAttribute('aria-expanded', !remote && open.att);
+  }
+
+  function renderAgenda(items) {
+    const list = $('#lvAList');
     const k = JSON.stringify(items.map(i => [i.id, i.done, i.indent]));
-    if (list.dataset.k !== k && !list.contains(document.activeElement)) {
+    if (list.dataset.k !== k && !dragging) {
+      const ae = document.activeElement;
+      const fid = focusNext || (list.contains(ae) ? ae.closest('li')?.dataset.id : null);
+      const fcls = focusNext ? 'tx' : (ae?.classList?.contains('ck') ? 'ck' : 'tx');
+      const pending = !focusNext && fid && fcls === 'tx' ? ae.value : null;
+      const caret = !focusNext && fid && fcls === 'tx' ? ae.selectionStart : null;
+      focusNext = null;
       list.dataset.k = k;
-      list.innerHTML = items.map((it, i) => `<li data-id="${esc(it.id)}" class="${it.indent ? 'ind' : ''}">
+      list.innerHTML = items.map(it => `<li data-id="${esc(it.id)}" class="${it.indent ? 'ind' : ''}${it.done ? ' done' : ''}">
+        <button class="grip" type="button" tabindex="-1" aria-hidden="true" title="Drag to reorder">${icon('grip')}</button>
         <input type="checkbox" class="ck" ${it.done ? 'checked' : ''} aria-label="Done">
-        <input class="tx" value="${esc(it.text)}" aria-label="Agenda item">
-        <span class="ops"><button class="ic" data-op="ind" aria-label="Indent" title="Indent">⇥</button><button class="ic" data-op="up" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button><button class="ic" data-op="down" aria-label="Move down" ${i < items.length - 1 ? '' : 'disabled'}>↓</button><button class="ic" data-op="del" aria-label="Delete">✕</button></span></li>`).join('') || '<li class="muted small empty">No items yet.</li>';
+        <input class="tx" value="${esc(it.text)}" aria-label="Agenda item" enterkeyhint="next">
+        <span class="ops"><button class="ic" data-op="ind" type="button" aria-label="${it.indent ? 'Outdent' : 'Indent'}" title="${it.indent ? 'Outdent' : 'Indent'} (Tab)">${icon('indent')}</button><button class="ic danger" data-op="del" type="button" aria-label="Delete" title="Delete">${icon('x')}</button></span></li>`).join('') || '<li class="empty">Nothing on the agenda yet.</li>';
+      if (fid) {
+        const n = list.querySelector(`li[data-id="${CSS.escape(fid)}"] .${fcls}`);
+        if (n) { if (pending != null) n.value = pending; n.focus(); if (caret != null) try { n.setSelectionRange(caret, caret); } catch (e) {} }
+      }
     } else {
       list.querySelectorAll('li[data-id]').forEach(li => { const it = items.find(x => x.id === li.dataset.id); const tx = li.querySelector('.tx'); if (it && tx && !focused(tx)) tx.value = it.text; });
     }
-    // projector
-    root.querySelectorAll('[data-w]').forEach(i => i.checked = live.widgets?.[i.dataset.w] !== false);
-    $('#lvBlack').textContent = live.black ? 'Show screen' : 'Blank screen';
-    $('#lvBlack').classList.toggle('go', !!live.black);
-    root.querySelectorAll('#lvTheme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === (st.theme || 'chalk')));
-    // attendance
-    const abs = A.absentToday(cls);
-    const studs = [...(cls?.students || [])].sort((a, b) => (a.first || '').localeCompare(b.first || ''));
-    $('#lvAttSum').textContent = !studs.length ? '' : abs.length ? `${abs.length} absent` : 'Everyone here';
-    $('#lvAtt').innerHTML = studs.map(s => `<button class="attb${abs.includes(s.id) ? ' off' : ''}" data-sid="${esc(s.id)}" aria-pressed="${abs.includes(s.id)}">${esc(shortName(s))}</button>`).join('') || '<p class="muted">No students in this class yet.</p>';
-    $('#lvAllHere').hidden = !abs.length;
   }
 
   function tick() {
     const t = S.live.timer; const v = timerValue(t);
-    $('#lvTVal').textContent = fmtDur(Math.max(0, t.mode === 'up' ? v : Math.ceil(v / 1000) * 1000));
-    $('#lvTVal').classList.toggle('done', t.mode !== 'up' && t.running && v <= 0);
+    const up = t.mode === 'up';
+    const val = fmtDur(Math.max(0, up ? v : Math.ceil(v / 1000) * 1000));
+    const doneNow = !up && t.running && v <= 0;
+    $('#lvTVal').textContent = val;
+    $('#lvTVal').classList.toggle('done', doneNow);
+    const pristine = !t.running && (up ? !t.base : (t.remaining ?? t.dur) === t.dur);
+    const go = t.running ? (doneNow ? ['pause', 'Stop'] : ['pause', 'Pause']) : [ 'play', pristine ? 'Start' : 'Resume'];
+    const goHTML = `${icon(go[0])}${go[1]}`;
+    if ($('#lvTGo').dataset.h !== goHTML) { $('#lvTGo').innerHTML = goHTML; $('#lvTGo').dataset.h = goHTML; }
+    $('#lvTMinus').hidden = $('#lvTPlus').hidden = up || !t.running || doneNow;
+    $('#lvTReset').hidden = pristine;
+    $('#lvTimerSub').textContent = doneNow ? "Time's up" : t.running ? `Running · ${val}` : up ? (pristine ? 'Stopwatch' : `Stopwatch · paused at ${val}`) : pristine ? `${fmtDur(t.dur)} countdown` : `Paused at ${val}`;
   }
 
   // ---------- events ----------
-  $('#lvClass').addEventListener('change', e => A.setLiveClass(e.target.value));
-  $('#lvAuto').addEventListener('change', e => A.setAuto(e.target.checked));
+  const editClass = fn => { const id = cid(); if (id) patchClass(id, fn); };
+  const ag = fn => editClass(c => { c.agenda = c.agenda || { title: '', items: [], on: true }; c.agenda.items = c.agenda.items || []; fn(c.agenda); });
+  const setTab = k => {
+    dash.dataset.tab = k;
+    root.querySelectorAll('[data-rtab]').forEach(b => b.setAttribute('aria-selected', b.dataset.rtab === k));
+    window.scrollTo(0, 0);
+  };
+
+  $('#lvPickPop').addEventListener('click', e => {
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    if (b.dataset.pick === 'auto') A.setAuto(true); else A.setLiveClass(b.dataset.pick);
+  });
+  const toggleBlack = () => A.toggleBlack();
+  $('#lvBlack').addEventListener('click', toggleBlack);
+  $('#lvBlack2').addEventListener('click', toggleBlack);
+  $('#lvUnblank').addEventListener('click', () => A.toggleBlack(false));
+
   $('#lvCall').addEventListener('click', () => { const r = A.coldCall(); if (r?.error && r.error !== 'busy') say(r.error); });
   $('#lvPass').addEventListener('click', () => A.pass());
   $('#lvDone').addEventListener('click', () => A.clearSpot());
   $('#lvPlus').addEventListener('click', () => {
     const spot = S.live.spot; if (!spot) return;
     spot.ids.forEach(id => A.addTally(spot.cls, id, 1));
-    const b = $('#lvPlus'); b.textContent = 'Added +1'; setTimeout(() => b.textContent = '+1 participation', 1200);
+    flashLabel($('#lvPlus'), 'Added', 1200);
   });
-  let roundArm = 0;
   $('#lvRound').addEventListener('click', e => {
-    if (Date.now() - roundArm > 3000) { roundArm = Date.now(); e.target.textContent = 'Tap again to start a new round'; setTimeout(() => e.target.textContent = 'Start a new round', 3000); return; }
-    roundArm = 0; A.newRound(); e.target.textContent = 'New round started';
+    const b = e.currentTarget;
+    confirmTap(b, 'Tap again to start a new round', () => { A.newRound(); b.closest('details').open = false; say('New round started'); });
   });
-  root.querySelector('#lvTMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) A.timerMode(b.dataset.v); });
-  $('#lvPresets').addEventListener('click', e => { const b = e.target.closest('[data-min]'); if (b) A.timerSet(+b.dataset.min * 60000); });
-  $('#lvTSet').addEventListener('click', () => { const m = parseFloat($('#lvTMin').value); if (m > 0) A.timerSet(Math.round(m * 60) * 1000); });
+
+  root.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { customOpen = false; A.timerMode(b.dataset.mode); }));
+  $('#lvPresets').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-custom')) { customOpen = !customOpen; render(); if (customOpen) $('#lvTMin').focus(); return; }
+    customOpen = false; A.timerSet(+b.dataset.min * 60000);
+  });
+  $('#lvCustom').addEventListener('submit', e => {
+    e.preventDefault(); const m = parseFloat($('#lvTMin').value);
+    if (m > 0) { A.timerSet(Math.round(m * 60) * 1000); customOpen = false; $('#lvTMin').value = ''; render(); }
+  });
+  $('#lvCustomX').addEventListener('click', () => { customOpen = false; render(); });
   $('#lvTGo').addEventListener('click', () => A.timerStartPause());
   $('#lvTMinus').addEventListener('click', () => A.timerAdd(-60000));
   $('#lvTPlus').addEventListener('click', () => A.timerAdd(60000));
   $('#lvTReset').addEventListener('click', () => A.timerReset());
-  root.querySelector('.board-tabs').addEventListener('click', e => { const b = e.target.closest('[data-bt]'); if (b) { boardTab = b.dataset.bt; render(); } });
 
-  const editClass = fn => { const id = cid(); if (id) patchClass(id, fn); };
-  $('#lvBOn').addEventListener('change', e => editClass(c => { c.banner = { ...(c.banner || {}), on: e.target.checked }; }));
+  // one switch per thing on the projector
+  root.querySelectorAll('[data-show]').forEach(i => i.addEventListener('change', e => {
+    const k = e.target.dataset.show, on = e.target.checked;
+    if (k === 'chart' || k === 'timer') { A.setWidget(k, on); return; }
+    editClass(c => {
+      if (k === 'banner') c.banner = { ...(c.banner || {}), on };
+      else { c.agenda = c.agenda || { title: 'Today', items: [] }; c.agenda.on = on; }
+    });
+    if (on && S.live.widgets?.[k] === false) A.setWidget(k, true); // older setups had a second switch for these
+  }));
+  root.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.open; open[k] = !open[k]; saveOpen(); render(); }));
+
   let bt = 0;
   const saveBanner = () => editClass(c => { c.banner = { ...(c.banner || {}), text: $('#lvBText').value }; });
-  $('#lvBText').addEventListener('input', () => { clearTimeout(bt); bt = setTimeout(saveBanner, 700); });
+  $('#lvBText').addEventListener('input', () => { clearTimeout(bt); bt = setTimeout(saveBanner, 600); });
   $('#lvBText').addEventListener('change', () => { clearTimeout(bt); saveBanner(); });
 
-  const ag = fn => editClass(c => { c.agenda = c.agenda || { title: '', items: [], on: true }; c.agenda.items = c.agenda.items || []; fn(c.agenda); });
-  $('#lvAOn').addEventListener('change', e => ag(a => { a.on = e.target.checked; }));
+  // agenda editing: Enter adds a line below, Tab indents, Backspace on an empty line removes it, Alt+↑/↓ moves
   $('#lvATitle').addEventListener('change', e => ag(a => { a.title = e.target.value; }));
   $('#lvAAdd').addEventListener('submit', e => {
     e.preventDefault(); const v = $('#lvANew').value.trim(); if (!v) return;
-    ag(a => { a.items.push({ id: uid('a'), text: v, done: false }); a.on = a.on !== false; }); $('#lvANew').value = '';
+    ag(a => { a.items.push({ id: uid('a'), text: v, done: false }); }); $('#lvANew').value = '';
   });
   const list = $('#lvAList');
+  const itemOf = el => el.closest('li[data-id]')?.dataset.id;
+  const textTimers = {};
+  list.addEventListener('input', e => {
+    if (!e.target.classList.contains('tx')) return;
+    const id = itemOf(e.target), v = e.target.value;
+    clearTimeout(textTimers[id]); textTimers[id] = setTimeout(() => ag(a => { const it = a.items.find(x => x.id === id); if (it) it.text = v; }), 600);
+  });
   list.addEventListener('change', e => {
-    const li = e.target.closest('li[data-id]'); if (!li) return; const id = li.dataset.id;
+    const id = itemOf(e.target); if (!id) return;
     if (e.target.classList.contains('ck')) ag(a => { const it = a.items.find(x => x.id === id); if (it) it.done = e.target.checked; });
-    if (e.target.classList.contains('tx')) ag(a => { const it = a.items.find(x => x.id === id); if (it) it.text = e.target.value; });
+    if (e.target.classList.contains('tx')) { clearTimeout(textTimers[id]); ag(a => { const it = a.items.find(x => x.id === id); if (it) it.text = e.target.value; }); }
   });
   list.addEventListener('click', e => {
-    const b = e.target.closest('[data-op]'); if (!b) return; const id = b.closest('li').dataset.id; b.blur();
+    const b = e.target.closest('[data-op]'); if (!b) return; const id = itemOf(b);
     ag(a => {
       const i = a.items.findIndex(x => x.id === id); if (i < 0) return;
       if (b.dataset.op === 'del') a.items.splice(i, 1);
       if (b.dataset.op === 'ind') a.items[i].indent = !a.items[i].indent;
-      if (b.dataset.op === 'up' && i > 0) [a.items[i - 1], a.items[i]] = [a.items[i], a.items[i - 1]];
-      if (b.dataset.op === 'down' && i < a.items.length - 1) [a.items[i + 1], a.items[i]] = [a.items[i], a.items[i + 1]];
     });
   });
-  $('#lvAUncheck').addEventListener('click', () => ag(a => a.items.forEach(i => i.done = false)));
-  let clearArm = 0;
-  $('#lvAClear').addEventListener('click', e => {
-    if (Date.now() - clearArm > 3000) { clearArm = Date.now(); e.target.textContent = 'Tap again to clear'; setTimeout(() => e.target.textContent = 'Clear list', 3000); return; }
-    ag(a => { a.items = []; }); e.target.textContent = 'Clear list';
+  list.addEventListener('keydown', e => {
+    const tx = e.target; if (!tx.classList?.contains('tx')) return;
+    const id = itemOf(tx); const li = tx.closest('li');
+    const commit = a => { const it = a.items.find(x => x.id === id); if (it) it.text = tx.value; clearTimeout(textTimers[id]); };
+    if (e.key === 'Enter') {
+      e.preventDefault(); const nid = uid('a');
+      ag(a => { commit(a); const i = a.items.findIndex(x => x.id === id); a.items.splice(i + 1, 0, { id: nid, text: '', done: false, indent: !!a.items[i]?.indent }); });
+      focusNext = nid;
+    } else if (e.key === 'Tab') {
+      e.preventDefault(); ag(a => { commit(a); const it = a.items.find(x => x.id === id); if (it) it.indent = !e.shiftKey; });
+    } else if (e.key === 'Backspace' && !tx.value) {
+      e.preventDefault(); const prev = li.previousElementSibling?.querySelector('.tx');
+      ag(a => { a.items = a.items.filter(x => x.id !== id); });
+      if (prev) { prev.focus(); prev.setSelectionRange(prev.value.length, prev.value.length); } else $('#lvANew').focus();
+    } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault(); const d = e.key === 'ArrowUp' ? -1 : 1;
+      ag(a => { commit(a); const i = a.items.findIndex(x => x.id === id), j = i + d; if (i < 0 || j < 0 || j >= a.items.length) return; [a.items[i], a.items[j]] = [a.items[j], a.items[i]]; });
+    }
   });
+  // drag to reorder by the grip (mouse and touch)
+  list.addEventListener('pointerdown', e => {
+    const g = e.target.closest('.grip'); if (!g) return;
+    e.preventDefault();
+    const li = g.closest('li'); dragging = true; li.classList.add('dragging');
+    g.setPointerCapture(e.pointerId);
+    const move = ev => {
+      const sibs = [...list.querySelectorAll('li[data-id]:not(.dragging)')];
+      const before = sibs.find(s => { const r = s.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+      if (before) { if (li.nextElementSibling !== before) list.insertBefore(li, before); } else if (list.lastElementChild !== li) list.appendChild(li);
+    };
+    const end = () => {
+      g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', end); g.removeEventListener('pointercancel', end);
+      li.classList.remove('dragging'); dragging = false;
+      const order = [...list.querySelectorAll('li[data-id]')].map(x => x.dataset.id);
+      list.dataset.k = '';
+      ag(a => { a.items.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)); });
+    };
+    g.addEventListener('pointermove', move); g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  });
+  $('#lvAUncheck').addEventListener('click', () => ag(a => a.items.forEach(i => { i.done = false; })));
+  $('#lvAClear').addEventListener('click', e => confirmTap(e.currentTarget, 'Tap again to clear', () => ag(a => { a.items = []; })));
 
-  root.querySelectorAll('[data-w]').forEach(i => i.addEventListener('change', e => A.setWidget(e.target.dataset.w, e.target.checked)));
-  $('#lvBlack').addEventListener('click', () => A.toggleBlack());
-  $('#lvTheme').addEventListener('click', e => { const b = e.target.closest('button'); if (b) patchConfig(c => { c.settings.theme = b.dataset.v; }); });
+  $('#lvPeekCk').addEventListener('change', e => { const id = e.target.dataset.id; if (id) ag(a => { const it = a.items.find(x => x.id === id); if (it) it.done = true; }); });
+  root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { if (b.hasAttribute('data-open-agenda')) { open.agenda = true; saveOpen(); render(); } setTab(b.dataset.go); }));
+  root.querySelectorAll('[data-rtab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.rtab)));
+
+  $('#lvAttHead').addEventListener('click', () => {
+    if (remote) { if (dash.dataset.tab === 'live') setTab('students'); return; }
+    open.att = !open.att; saveOpen(); render();
+  });
   $('#lvAtt').addEventListener('click', e => { const b = e.target.closest('[data-sid]'); if (b) A.toggleAbsent(cid(), b.dataset.sid); });
   $('#lvAllHere').addEventListener('click', () => editClass(c => { c.absent = null; }));
 

@@ -9,6 +9,7 @@ import { mountRoster } from './roster.js';
 import { mountSchedule } from './schedule.js';
 import { mountSettings } from './settings.js';
 import { liveClassId, keyAction, runKeyAction } from './actions.js';
+import { icon, initMenus, flashLabel } from './ui.js';
 
 // The artifact's own address, so links open the other views in a new window.
 const ARTIFACT_URL = 'https://claude.ai/artifact/VaTEoikMqqGo9uvxqefuD2';
@@ -39,15 +40,19 @@ function statusText() {
   if (S.readOnly) return ['View only', 'warn'];
   return ['Synced', 'ok'];
 }
+const setStatus = el => { const [t, k] = statusText(); el.textContent = t; el.dataset.k = k; el.title = k === 'local' ? 'Changes are saved in this browser only' : ''; };
+
+function copyLink(btn, url) {
+  navigator.clipboard.writeText(url).then(() => flashLabel(btn, 'Link copied'), () => flashLabel(btn, 'Copy blocked by the browser'));
+}
 
 function mountRemote(root) {
-  root.innerHTML = `<div class="rm"><header class="rm-top"><b>Remote</b><span class="pill" id="rmStatus"></span><a class="small" href="${esc(viewUrl('teacher'))}" target="_blank" rel="noopener">Workspace</a></header><div id="rmBody"></div></div>`;
+  root.innerHTML = '<div class="rm" id="rmBody"></div>';
   const body = root.querySelector('#rmBody');
   let live = false;
   const r = () => {
-    const [t, k] = statusText(); const p = root.querySelector('#rmStatus'); p.textContent = t; p.dataset.k = k;
-    if (S.ready && S.empty) { body.innerHTML = '<div class="card"><p>Open the teacher workspace on a computer to set up your classes first.</p></div>'; live = false; return; }
-    if (!live && S.config) { live = true; mountLive(body); }
+    if (S.ready && S.empty) { body.innerHTML = '<div class="rm-msg"><div class="card"><p>Open the teacher workspace on a computer to set up your classes first.</p></div></div>'; live = false; return; }
+    if (!live && S.config) { live = true; body.innerHTML = ''; mountLive(body, { remote: true, status: setStatus, workspaceUrl: viewUrl('teacher') }); }
   };
   onChange(r); r();
 }
@@ -60,15 +65,26 @@ function mountTeacher(root) {
   root.innerHTML = `
   <div class="tw">
     <header class="tw-top">
-      <div class="brand"><span class="logo" aria-hidden="true"></span><div><b id="twTitle">Classroom</b><span class="muted small" id="twSub"></span></div></div>
-      <label class="inl" id="twClassWrap">Class <select id="twClass"></select></label>
-      <span class="pill" id="twStatus"></span>
-      <a class="btn go" id="twProj" href="${esc(viewUrl('projector'))}" target="_blank" rel="noopener">Open projector</a>
+      <div class="brand"><span class="logo" aria-hidden="true"></span><div><b id="twTitle">Classroom</b><small id="twSub"></small></div></div>
+      <nav class="tabs" id="twTabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-tab="${k}">${l}</button>`).join('')}</nav>
+      <div class="tw-right">
+        <select id="twClass" aria-label="Class"></select>
+        <span class="sync" id="twStatus"></span>
+        <div class="split">
+          <a class="btn" id="twProj" href="${esc(viewUrl('projector'))}" target="_blank" rel="noopener">${icon('monitor')}<span class="lbl">Open projector</span></a>
+          <details class="menu"><summary class="btn" aria-label="More projector and remote links">${icon('chev')}</summary>
+            <div class="menu-pop">
+              <button class="mi" data-copy="${esc(viewUrl('projector'))}">${icon('link')}<span class="mtx">Copy projector link<small>Open it on the computer that drives the projector, then press F</small></span></button>
+              <div class="msep"></div>
+              <a class="mi" href="${esc(viewUrl('remote'))}" target="_blank" rel="noopener">${icon('phone')}<span class="mtx">Open phone remote</span></a>
+              <button class="mi" data-copy="${esc(viewUrl('remote'))}">${icon('link')}<span class="mtx">Copy phone remote link<small>Open it on your phone while signed in</small></span></button>
+            </div></details>
+        </div>
+      </div>
     </header>
-    <nav class="tabs" id="twTabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-tab="${k}">${l}</button>`).join('')}</nav>
     <main class="tw-main">
       <div id="twOnboard" hidden></div>
-      ${tabs.map(([k]) => `<section class="pane" id="pane-${k}" hidden></section>`).join('')}
+      ${tabs.map(([k]) => `<section class="pane" id="pane-${k}" role="tabpanel" hidden></section>`).join('')}
     </main>
   </div>`;
   const $ = s => root.querySelector(s);
@@ -76,18 +92,14 @@ function mountTeacher(root) {
     classId: () => (editId && S.classes[editId] ? editId : liveClassId()),
     setClassId: id => { editId = id; refresh(true); },
     patchSettings: fn => patchConfig(c => fn(c.settings)),
-    linksHTML: () => `
-      <div class="linkrow"><div><b>Projector</b><p class="muted small">Open on the computer that drives the projector, then press F for full screen.</p></div><a class="btn small" href="${esc(viewUrl('projector'))}" target="_blank" rel="noopener">Open</a><button class="btn small" data-copy="${esc(viewUrl('projector'))}">Copy link</button></div>
-      <div class="linkrow"><div><b>Phone remote</b><p class="muted small">Open on your phone while signed in to Claude.</p></div><a class="btn small" href="${esc(viewUrl('remote'))}" target="_blank" rel="noopener">Open</a><button class="btn small" data-copy="${esc(viewUrl('remote'))}">Copy link</button></div>`
   };
   root.addEventListener('click', e => {
-    const c = e.target.closest('[data-copy]'); if (!c) return;
-    navigator.clipboard.writeText(c.dataset.copy).then(() => { c.textContent = 'Copied'; setTimeout(() => c.textContent = 'Copy link', 1500); }, () => { c.textContent = 'Copy blocked'; });
+    const c = e.target.closest('[data-copy]'); if (c) copyLink(c, c.dataset.copy);
   });
 
   const panes = {};
   const mounts = {
-    live: el => mountLive(el, { compact: true }),
+    live: el => mountLive(el),
     seating: el => mountSeating(el, ctx),
     roster: el => mountRoster(el, ctx),
     schedule: el => mountSchedule(el, ctx),
@@ -100,7 +112,7 @@ function mountTeacher(root) {
     const el = root.querySelector('#pane-' + k);
     if (!panes[k]) panes[k] = mounts[k](el) || {};
     panes[k].render?.();
-    $('#twClassWrap').hidden = k === 'live' || k === 'schedule' || k === 'settings';
+    $('#twClass').hidden = k !== 'seating';
   }
   $('#twTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
   $('#twClass').addEventListener('change', e => ctx.setClassId(e.target.value));
@@ -132,9 +144,9 @@ function mountTeacher(root) {
   }
 
   function refresh(force) {
-    const [t, k] = statusText(); const p = $('#twStatus'); p.textContent = t; p.dataset.k = k;
-    $('#twTitle').textContent = S.config?.teacher ? `${S.config.teacher}'s classroom` : 'Classroom';
-    $('#twSub').textContent = S.config?.room || '';
+    setStatus($('#twStatus'));
+    $('#twTitle').textContent = S.config?.room || 'Classroom';
+    $('#twSub').textContent = S.config?.teacher || '';
     if (S.ready && S.readOnly && S.empty) { $('#twOnboard').hidden = false; $('#twOnboard').innerHTML = '<div class="card"><p>You can view this page but not change it. Ask the owner for edit access.</p></div>'; return; }
     if (S.ready && S.empty) { tabs.forEach(([k]) => root.querySelector('#pane-' + k).hidden = true); $('#twTabs').hidden = true; onboarding(); return; }
     if (!S.config) return;
@@ -148,7 +160,7 @@ function mountTeacher(root) {
 
   // clicker keys work here too (projector on the second screen, workspace on the laptop)
   document.addEventListener('keydown', e => {
-    if (e.defaultPrevented || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
+    if (e.defaultPrevented || e.target.closest?.('input,textarea,select,[contenteditable],summary')) return;
     if (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
     if (ctx.layoutActive?.()) return;
     if (!S.config) return;
@@ -173,7 +185,7 @@ function loginGate() {
   if (el) return;
   el = document.createElement('div'); el.id = 'login'; el.className = 'login';
   el.innerHTML = `<form class="card login-card" id="lgForm">
-    <div class="brand"><span class="logo" aria-hidden="true"></span><div><b>Room 239 Classroom</b><span class="muted small">Sign in to continue</span></div></div>
+    <div class="brand"><span class="logo" aria-hidden="true"></span><div><b>Room 239 Classroom</b><small>Sign in to continue</small></div></div>
     <div class="fld"><label for="lgEmail">Email</label><input type="email" id="lgEmail" autocomplete="username" required></div>
     <div class="fld"><label for="lgPw">Password</label><input type="password" id="lgPw" autocomplete="current-password" required></div>
     <button class="btn go big" type="submit" id="lgGo">Sign in</button>
@@ -198,5 +210,6 @@ function loginGate() {
 }
 onChange(loginGate);
 
+initMenus();
 route();
 boot();

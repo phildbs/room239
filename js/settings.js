@@ -1,49 +1,51 @@
-// Settings: projector look, name privacy, cold call options, clicker keys, backup.
+// Settings: classroom, projector look, name privacy, cold call, clicker keys, account, backup.
 import { S, onChange, patchConfig, exportAll, replaceAll, getDownloads, changePassword, signOutAll } from './store.js';
-import { esc } from './util.js';
+import { esc, keyName } from './util.js';
+import { icon, flashLabel } from './ui.js';
 
 const ACTS = { call: 'Cold call', pass: 'Pass and roll again', clear: 'Close the spotlight', timer: 'Start / pause timer', black: 'Blank the screen' };
-const keyName = k => ({ ' ': 'Space', ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', PageDown: 'Page Down', PageUp: 'Page Up', '.': 'Period (.)' }[k] || (k.length === 1 ? k.toUpperCase() : k));
+// One choice instead of a length slider plus a suspense switch.
+const ROLLS = { instant: { rollLen: 0, near: false }, quick: { rollLen: 2, near: false }, standard: { rollLen: 3.5, near: true }, dramatic: { rollLen: 5.5, near: true } };
+const rollOf = s => { const l = s.rollLen ?? 3.5; return l <= 0 ? 'instant' : l <= 2.5 ? 'quick' : l <= 4.5 ? 'standard' : 'dramatic'; };
 
-export function mountSettings(root, ctx) {
-  let learning = null;
+export function mountSettings(root) {
+  let learning = null, editingKeys = false;
   root.innerHTML = `
   <div class="st-wrap">
-    <section class="card"><h3>Classroom</h3>
-      <div class="grid2"><div class="fld"><label for="stTeacher">Teacher name (printed on sub charts)</label><input id="stTeacher" placeholder="e.g. Mr. Smith"></div>
-      <div class="fld"><label for="stRoom">Room</label><input id="stRoom" placeholder="Room 239"></div></div>
+    <section class="card set"><h3>Classroom</h3>
+      <div class="srow"><label class="stx" for="stTeacher"><b>Your name</b><span>As students know you. Printed on sub charts.</span></label><input id="stTeacher" placeholder="e.g. Mr. Smith"></div>
+      <div class="srow"><label class="stx" for="stRoom"><b>Room</b><span>Shown at the top of this workspace.</span></label><input id="stRoom" placeholder="Room 239"></div>
     </section>
-    <section class="card"><h3>Projector</h3>
-      <div class="fld"><label>Look</label><div class="seg" id="stTheme"><button data-v="chalk">Chalkboard</button><button data-v="day">Daylight</button><button data-v="hc">High contrast</button></div></div>
-      <div class="fld"><label>Names on the projector</label><div class="seg" id="stNames"><button data-v="first">First name</button><button data-v="nick">Nickname if set</button><button data-v="initial">Name + last initial</button></div>
-      <p class="muted small">Last names, participation counts and skip/front-row flags never appear on the projector.</p></div>
-      <label class="sw"><input type="checkbox" id="stSound"><span>Chime when the timer ends</span></label>
+
+    <section class="card set"><h3>Projector</h3>
+      <div class="srow"><div class="stx"><b>Look</b><span>Colours of the student screen.</span></div><div class="seg" id="stTheme"><button data-v="chalk">Chalkboard</button><button data-v="day">Daylight</button><button data-v="hc">High contrast</button></div></div>
+      <div class="srow"><div class="stx"><b>Names on desks</b><span>Last names, participation and flags never appear on the projector.</span></div><div class="seg" id="stNames"><button data-v="first">First name</button><button data-v="nick">Nickname</button><button data-v="initial">Name + initial</button></div></div>
+      <div class="srow"><label class="stx" for="stSound"><b>Chime when the timer ends</b><span>Plays on the projector computer.</span></label><label class="sw"><input type="checkbox" id="stSound"></label></div>
     </section>
-    <section class="card"><h3>Cold call</h3>
-      <label class="sw"><input type="checkbox" id="stFair"><span>Visible fairness: fade students already called and show how many are left</span></label>
-      <label class="sw"><input type="checkbox" id="stPass"><span>Allow pass and roll again</span></label>
-      <label class="sw"><input type="checkbox" id="stNear"><span>Near-miss suspense</span></label>
-      <div class="fld"><label for="stLen">Roll length <output id="stLenOut"></output></label><input type="range" id="stLen" min="2" max="6" step="0.5"></div>
-      <div class="fld"><label>Roll style</label><div class="seg" id="stStyle"><button data-v="wheel">Around the room</button><button data-v="scatter">Random hops</button></div></div>
+
+    <section class="card set"><h3>Cold call</h3>
+      <div class="srow"><div class="stx"><b>Roll animation</b><span id="stRollHint"></span></div><div class="seg" id="stRoll"><button data-v="instant">Instant</button><button data-v="quick">Quick</button><button data-v="standard">Standard</button><button data-v="dramatic">Dramatic</button></div></div>
+      <div class="srow" id="stStyleRow"><div class="stx"><b>Roll style</b><span>How the highlight moves before it lands.</span></div><div class="seg" id="stStyle"><button data-v="wheel">Around the room</button><button data-v="scatter">Random hops</button></div></div>
+      <div class="srow"><label class="stx" for="stFair"><b>Show who has been called</b><span>Fade their desks and show how many are left this round.</span></label><label class="sw"><input type="checkbox" id="stFair"></label></div>
+      <div class="srow"><label class="stx" for="stPass"><b>Allow pass</b><span>A student can pass and the roll goes again.</span></label><label class="sw"><input type="checkbox" id="stPass"></label></div>
     </section>
-    <section class="card"><h3>Clicker and keyboard</h3>
-      <p class="muted small">Works on the projector window and this workspace. To teach the app a clicker button, tap "Add key", then press the button.</p>
+
+    <section class="card set"><h3>Clicker and keyboard</h3>
+      <div class="srow"><div class="stx"><b>Keys</b><span>Work in the projector window and in this workspace.</span></div><button class="btn small" id="stKeysEdit"></button></div>
       <div class="keys" id="stKeys"></div>
     </section>
-    <section class="card" id="stAcct" hidden><h3>Account</h3>
-      <p>Signed in as <b id="stEmail"></b></p>
-      <form class="pairadd" id="stPwForm"><input type="password" id="stPw" autocomplete="new-password" placeholder="New password (8+ characters)" aria-label="New password"><button class="btn small" type="submit">Change password</button></form>
-      <div class="btnrow"><button class="btn" id="stSignOut">Sign out on this device</button></div>
-      <p class="muted small" id="stAcctMsg" role="status">Signing out also clears the class data saved on this computer.</p>
+
+    <section class="card set" id="stAcct" hidden><h3>Account</h3>
+      <div class="srow"><div class="stx"><b>Signed in as</b><span id="stEmail"></span></div><button class="btn small" id="stSignOut">Sign out</button></div>
+      <div class="srow"><div class="stx"><b>Password</b><span id="stAcctMsg" role="status">Signing out also clears the class data saved on this computer.</span></div>
+        <form class="inlrow" id="stPwForm"><input type="password" id="stPw" autocomplete="new-password" placeholder="New password" aria-label="New password"><button class="btn small" type="submit">Change</button></form></div>
     </section>
-    <section class="card"><h3>Links</h3>
-      <div class="links" id="stLinks"></div>
-    </section>
-    <section class="card"><h3>Backup</h3>
-      <p class="muted small">Everything (classes, rosters, rooms, seating, schedule, settings) in one file.</p>
-      <div class="btnrow"><button class="btn" id="stExport">Download backup (.json)</button><button class="btn" id="stCopy">Copy backup</button>
-      <label class="btn" for="stImport">Restore from file (replaces everything)…</label><input type="file" id="stImport" accept=".json,application/json" hidden></div>
-      <p class="muted small" id="stDataMsg" role="status"></p>
+
+    <section class="card set"><h3>Backup</h3>
+      <div class="srow"><div class="stx"><b>Download a backup</b><span>Classes, rosters, rooms, seating, schedule and settings in one file.</span></div>
+        <div class="btnrow"><button class="btn small" id="stCopy">${icon('copy')}Copy</button><button class="btn small" id="stExport">${icon('download')}Download</button></div></div>
+      <div class="srow"><div class="stx"><b>Restore from a backup</b><span id="stDataMsg" role="status">Replaces everything in this classroom.</span></div>
+        <label class="btn small" for="stImport">${icon('upload')}Choose file…</label><input type="file" id="stImport" accept=".json,application/json" hidden></div>
     </section>
   </div>`;
   const $ = s => root.querySelector(s);
@@ -57,25 +59,32 @@ export function mountSettings(root, ctx) {
     if (document.activeElement !== $('#stTeacher')) $('#stTeacher').value = S.config.teacher || '';
     if (document.activeElement !== $('#stRoom')) $('#stRoom').value = S.config.room || '';
     const press = (sel, v) => root.querySelectorAll(sel + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
-    press('#stTheme', s.theme || 'chalk'); press('#stNames', s.names || 'nick'); press('#stStyle', s.rollStyle || 'wheel');
-    $('#stSound').checked = s.timerSound !== false; $('#stFair').checked = s.fair !== false; $('#stPass').checked = s.pass !== false; $('#stNear').checked = s.near !== false;
-    $('#stLen').value = s.rollLen || 3.5; $('#stLenOut').textContent = `${s.rollLen || 3.5} s`;
+    const roll = rollOf(s);
+    press('#stTheme', s.theme || 'chalk'); press('#stNames', s.names || 'nick'); press('#stStyle', s.rollStyle || 'wheel'); press('#stRoll', roll);
+    $('#stRollHint').textContent = { instant: 'The name appears right away.', quick: 'A two-second roll.', standard: 'About three and a half seconds, with a near miss.', dramatic: 'A long roll with a near miss. Good for fun days.' }[roll];
+    $('#stStyleRow').hidden = roll === 'instant';
+    $('#stSound').checked = s.timerSound !== false; $('#stFair').checked = s.fair !== false; $('#stPass').checked = s.pass !== false;
     const keys = s.keys || {};
-    $('#stKeys').innerHTML = Object.entries(ACTS).map(([a, label]) => `<div class="keyrow"><span class="kact">${label}</span><span class="kchips">${(keys[a] || []).map((k, i) => `<button class="kchip" data-act="${a}" data-i="${i}" title="Remove">${esc(keyName(k))} ✕</button>`).join('')}<button class="chipbtn${learning === a ? ' learn' : ''}" data-learn="${a}">${learning === a ? 'Press a key…' : 'Add key'}</button></span></div>`).join('');
-    $('#stLinks').innerHTML = ctx.linksHTML();
+    $('#stKeysEdit').innerHTML = editingKeys ? 'Done' : `${icon('pencil')}Edit`;
+    $('#stKeys').innerHTML = Object.entries(ACTS).map(([a, label]) => `<div class="keyrow"><span class="kact">${label}</span><span class="kchips">${
+      editingKeys
+        ? (keys[a] || []).map((k, i) => `<button class="kchip" data-act="${a}" data-i="${i}" aria-label="Remove ${esc(keyName(k))}">${esc(keyName(k))}${icon('x')}</button>`).join('') + `<button class="chipbtn${learning === a ? ' learn' : ''}" data-learn="${a}">${learning === a ? 'Press a key…' : `${icon('plus')}Add key`}</button>`
+        : (keys[a] || []).map(k => `<kbd>${esc(keyName(k))}</kbd>`).join('') || '<span class="muted small">None</span>'
+    }</span></div>`).join('');
     $('#stAcct').hidden = S.mode !== 'firebase';
     $('#stEmail').textContent = S.email || '';
   }
 
   root.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (seg.id === 'stRoll') { set(s => { Object.assign(s, ROLLS[b.dataset.v]); }); return; }
     const k = { stTheme: 'theme', stNames: 'names', stStyle: 'rollStyle' }[seg.id];
     set(s => { s[k] = b.dataset.v; });
   }));
   $('#stTeacher').addEventListener('change', e => patchConfig(c => { c.teacher = e.target.value.trim(); }));
   $('#stRoom').addEventListener('change', e => patchConfig(c => { c.room = e.target.value.trim(); }));
-  [['stSound', 'timerSound'], ['stFair', 'fair'], ['stPass', 'pass'], ['stNear', 'near']].forEach(([id, k]) => $('#' + id).addEventListener('change', e => set(s => { s[k] = e.target.checked; })));
-  $('#stLen').addEventListener('input', e => set(s => { s.rollLen = +e.target.value; }));
+  [['stSound', 'timerSound'], ['stFair', 'fair'], ['stPass', 'pass']].forEach(([id, k]) => $('#' + id).addEventListener('change', e => set(s => { s[k] = e.target.checked; })));
+  $('#stKeysEdit').addEventListener('click', () => { editingKeys = !editingKeys; learning = null; render(); });
   $('#stKeys').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.learn) { learning = learning === b.dataset.learn ? null : b.dataset.learn; render(); return; }
@@ -97,11 +106,11 @@ export function mountSettings(root, ctx) {
     const data = JSON.stringify(exportAll(), null, 2);
     const name = `classroom-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const dl = await getDownloads();
-    if (dl) { try { await dl.save({ filename: name, data }); msg('Backup saved.'); } catch (err) { msg(err?.code === 'declined' ? 'Cancelled.' : 'Could not save here. Use "Copy backup" instead.'); } }
-    else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = name; a.click(); msg('Backup downloaded.'); }
+    if (dl) { try { await dl.save({ filename: name, data }); flashLabel($('#stExport'), 'Saved'); } catch (err) { msg(err?.code === 'declined' ? 'Cancelled.' : 'Could not save here. Use Copy instead.'); } }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = name; a.click(); flashLabel($('#stExport'), 'Downloaded'); }
   });
   $('#stCopy').addEventListener('click', () => {
-    navigator.clipboard.writeText(JSON.stringify(exportAll())).then(() => msg('Backup copied. Paste it into a note or email to keep it.'), () => msg('Copy was blocked by the browser.'));
+    navigator.clipboard.writeText(JSON.stringify(exportAll())).then(() => flashLabel($('#stCopy'), 'Copied'), () => flashLabel($('#stCopy'), 'Copy blocked'));
   });
   $('#stImport').addEventListener('change', async e => {
     const f = e.target.files?.[0]; if (!f) return;

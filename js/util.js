@@ -58,6 +58,9 @@ export function displayNames(students, mode = 'nick') {
 export const fullName = s => [s.first, s.last].filter(Boolean).join(' ') || s.nick || '?';
 export const shortName = s => `${s.first || s.nick || '?'}${s.last ? ' ' + s.last.charAt(0) + '.' : ''}`;
 
+// A keyboard key as people say it ("Page Down", "→").
+export const keyName = k => ({ ' ': 'Space', ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', PageDown: 'Page Down', PageUp: 'Page Up', '.': 'Period (.)' }[k] || (k.length === 1 ? k.toUpperCase() : k));
+
 // Parse a pasted roster: one student per line. "First Last", "Last, First", tabs from spreadsheets.
 export function parseRoster(text) {
   return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
