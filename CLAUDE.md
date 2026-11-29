@@ -19,7 +19,7 @@ Three views, chosen by URL hash (`js/app.js` router):
 | File | Role |
 |---|---|
 | `js/app.js` | Router, workspace shell (one top bar: brand, tabs, sync status, "Open projector" split button with link menu), remote mount, onboarding, sign-in |
-| `js/ui.js` | Shared UI helpers: `icon(name)` inline SVG set, `initMenus()` for `<details class="menu">` pop-ups, `confirmTap()` for two-tap destructive buttons, `flashLabel()` |
+| `js/ui.js` | Shared UI helpers: `icon(name)` inline SVG set, `initMenus()` for `<details class="menu">` pop-ups, `confirmTap()` for two-tap destructive buttons, `flashLabel()`, `LOGO` (the room-from-above mark; `index.html` has the same drawing as the tab icon, so change both) |
 | `js/live.js` | Live dashboard and phone remote (same DOM; `remote: true` adds `.is-remote` and bottom tabs via `data-rt` / `data-tab`) |
 | `js/actions.js` | Shared actions: cold call, pass, timer, blank, widgets, live class |
 | `js/projector.js` | Student screen |

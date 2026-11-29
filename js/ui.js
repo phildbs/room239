@@ -112,3 +112,7 @@ export function setAppearance(v) {
   try { if (v === 'auto') localStorage.removeItem(APPEARANCE_KEY); else localStorage.setItem(APPEARANCE_KEY, v); } catch (e) {}
   applyAppearance(v);
 }
+
+// The Room 239 mark: the classroom from above. Board at the front, two rows of desk pairs,
+// one desk lit in chalk yellow like a cold-call pick. index.html has the same drawing as the tab icon.
+export const LOGO = `<svg class="logo" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#1f5c47"/><rect x="8" y="7.3" width="12" height="2.2" rx="1.1" fill="#f3f1e7"/><g fill="#f3f1e7" fill-opacity=".45"><rect x="6.0" y="12.9" width="3.3" height="2.9" rx=".8"/><rect x="9.5" y="12.9" width="3.3" height="2.9" rx=".8"/><rect x="15.2" y="12.9" width="3.3" height="2.9" rx=".8"/><rect x="18.7" y="12.9" width="3.3" height="2.9" rx=".8"/><rect x="6.0" y="17.8" width="3.3" height="2.9" rx=".8"/><rect x="9.5" y="17.8" width="3.3" height="2.9" rx=".8"/><rect x="18.7" y="17.8" width="3.3" height="2.9" rx=".8"/></g><rect x="15.2" y="17.8" width="3.3" height="2.9" rx=".8" fill="#f6d55c"/></svg>`;
