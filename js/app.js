@@ -233,3 +233,9 @@ onChange(loginGate);
 initMenus();
 route();
 boot();
+
+// Always load the newest files after an update, and open without internet (see sw.js).
+// Not inside the Claude artifact, which serves its own files.
+if (!inClaude && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline helper not installed', e));
+}

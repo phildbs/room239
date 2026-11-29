@@ -28,6 +28,7 @@ Three views, chosen by URL hash (`js/app.js` router):
 | `js/roster.js`, `js/schedule.js`, `js/settings.js` | The other tabs |
 | `js/util.js` | Pure helpers (schedule detection, names, shuffle, `keyName`) |
 | `js/calendar.js` | 2026–27 A–G block rotation calendar |
+| `sw.js` | Service worker (registered at the end of `app.js`, not inside the Claude artifact). For this site's own files it always asks the server first (`cache: 'no-cache'`, a quick 304 when unchanged), marks what it returns `Cache-Control: no-cache` so the tab's memory cache can't reuse an old file, and falls back to its saved copy when offline. Keep it network-first: a cache-first worker would freeze teachers on an old version. Cross-origin requests (Firebase, fonts) pass straight through. |
 | `app.css` | All styles. The header comment explains the design rules; tokens are on `:root` with `light-dark()` for dark mode |
 
 ## Design rules (from the Nov 2026 redesign; keep to them)
@@ -46,6 +47,7 @@ Redesign is done on every tab: shared visual system, Live tab, phone remote, Set
 - Settings has an Appearance choice (Automatic / Light / Dark) for the workspace and phone remote.
 - New logo (classroom from above), also the browser tab icon.
 - The save label now follows every change (Saving… / All changes saved / offline / didn't save) and shows on phones too. Server retries after a dropped connection now wait about a second instead of looping.
+- `sw.js`: a normal refresh always loads the newest version after an update (no more 10-minute wait or half-updated blank pages), and the app opens without internet.
 - Seating: Clear unlocked seats and the room actions (new, duplicate, delete) are in ⋯ menus with two-tap confirms. "Shuffle rules" and "Saved arrangements" are `details.fold` cards (open state kept in `ui.open`, since the side panel redraws on every change; fold contents go in `.fold-body` because `<details>` children don't get the card's grid gap). The canvas is a card with a legend under it (seats mode only).
 - Schedule: bell times are read-only with an Edit button (`editingBells`), "Right now" points to the Live picker instead of a second auto switch, 5 upcoming days, "Remove the calendar" is in a ⋯ menu. The 30 s refresh skips the rotation card while its menu is open, so close the menu (`closeMenu`) before an action that should redraw it.
 
@@ -53,7 +55,7 @@ Redesign is done on every tab: shared visual system, Live tab, phone remote, Set
 - Nothing planned from the redesign. Check dark mode and phone widths (390 wide) on every tab after changes.
 
 ## How to check your work
-No server is needed. To test without Firebase, serve the folder and swap `js/config.js` to `export const FIREBASE_CONFIG = null;` **without committing it**, or intercept that file in Playwright. That puts the app in local mode, where onboarding creates fake data. Take screenshots at 1440 wide and 390 wide, and watch the console for errors.
+No server is needed. To test without Firebase, serve the folder and swap `js/config.js` to `export const FIREBASE_CONFIG = null;` **without committing it**, or intercept that file in Playwright. That puts the app in local mode, where onboarding creates fake data. Take screenshots at 1440 wide and 390 wide, and watch the console for errors. The service worker installs during tests; if a Playwright route seems to be ignored, create the context with `serviceWorkers: 'block'`. To test caching itself, serve a copy of the site with `Cache-Control: max-age=600` (like GitHub Pages), change a file, and check that a normal reload picks it up.
 
 ## Publishing to room239.com (read this before you finish)
 The people who ask for changes here are teachers, not developers. More than one teacher works with Claude on this repo (Dave among them). They will say "deploy it", "make it live", "put it on the site" or "just do it for me". They don't know git, and they won't open GitHub to click buttons. You do the whole publish for them.
@@ -66,7 +68,7 @@ Steps:
 3. **Push the branch and open a pull request into `main`** with the GitHub tools. Short title, plain description of what the teacher will see.
 4. **Ask once whether to publish it now** ("Want me to put this on the live site?"), unless they already said to publish. Merging changes the site students and the class see, so get a yes for each change.
 5. **Merge it yourself** with the GitHub merge tool (merge method `merge`, pass the head SHA). Don't send them to GitHub to click the button.
-6. **Tell them it's live** and what to look at. GitHub Pages takes 1–2 minutes. Cloud sessions often can't open room239.com (the network blocks it), so say you couldn't check it yourself and tell them to refresh the site and what they should see.
+6. **Tell them it's live** and what to look at. GitHub Pages takes 1–2 minutes, then a normal refresh shows the new version (`sw.js` takes care of browser caching, so no hard refresh is needed). Pages that stay open, like the projector, keep the old version until they are refreshed. Cloud sessions often can't open room239.com (the network blocks it), so say you couldn't check it yourself and tell them to refresh the site and what they should see.
 
 If the pull request can't merge because the other teacher changed the same files, merge `main` into your branch, fix the conflicts, check again, push, then merge. Never force-push `main` or push to it directly.
 
