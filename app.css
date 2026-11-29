@@ -558,7 +558,7 @@ button.el-tx{cursor:pointer}
 .attb.off{background:var(--dangerSoft);border-color:transparent;color:var(--danger);text-decoration:line-through}
 
 /* remote-only pieces are hidden in the workspace */
-.dash:not(.is-remote) .rtabs,.dash:not(.is-remote) .peek,.dash:not(.is-remote) .blank2,.dash:not(.is-remote) .rm-only{display:none}
+.dash:not(.is-remote) .rtabs,.dash:not(.is-remote) .blank2,.dash:not(.is-remote) .rm-only{display:none}
 .peek{gap:8px}
 .peek-now{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:500}
 .peek-now .ck{width:24px;height:24px;border-radius:7px}
@@ -694,3 +694,58 @@ button.el-tx{cursor:pointer}
 .pd-row .btn{margin-left:auto}
 .pd-foot{display:flex;justify-content:flex-end;margin-top:6px}
 @media(max-width:600px){.pd-in{padding:16px}.pd-row .btn{margin-left:0;width:100%}}
+
+/* ---------- Live: arranging tiles ---------- */
+.dash:not(.is-remote) .tile-out{display:none}
+.tile-bar{display:none}
+.arr-open{display:flex;justify-content:center}
+.arr-bar{display:flex;align-items:center;gap:12px;padding:12px 14px 12px 18px;border-radius:12px;background:var(--brandSoft);position:sticky;top:8px;z-index:5;box-shadow:var(--shadow)}
+.arr-tx{flex:1;display:grid;gap:2px}
+.arr-tx b{color:var(--brand)}
+.arranging .tile-out{display:none!important}
+.arranging [data-tile]:not(.tile-out){display:block!important;padding:0;gap:0}
+.arranging [data-tile]>:not(.tile-bar){display:none!important}
+.arranging .tile-bar{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 6px;min-height:56px}
+.tile-bar b{flex:1;font-weight:600;font-size:15px;text-align:left}
+.tile-grip{display:grid;place-items:center;width:36px;height:40px;border:0;background:none;color:var(--subtle);cursor:grab;touch-action:none;border-radius:8px}
+.tile-grip:hover{background:var(--panel);color:var(--ink)}
+.tile-grip .i{width:18px;height:18px}
+.tile-ops{display:flex;gap:2px}
+.tile-ops .ic:disabled{opacity:.3;cursor:default;background:none}
+.arranging .dash-col{min-height:80px;border-radius:14px;outline:2px dashed var(--line);outline-offset:6px}
+.tile-drag{box-shadow:var(--pop)!important;border-color:var(--brand)!important;position:relative;z-index:3}
+.tile-drag .tile-grip{cursor:grabbing}
+.arr-tray{gap:10px}
+.tray-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:8px}
+.tray-add{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px dashed var(--faint);border-radius:10px;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.tray-add:hover{border-color:var(--brand);background:var(--brandSoft)}
+.tray-add .i{color:var(--brand);margin-top:2px}
+.tray-add span{display:grid;gap:1px}
+.tray-add b{font-weight:600}
+.tray-add small{font-size:13px;color:var(--muted)}
+.is-remote .arr-bar{top:6px;flex-wrap:wrap}
+.is-remote .arr-tx{flex-basis:100%}
+.is-remote.arranging .rtabs{display:none}
+.is-remote.arranging .dash-col{outline:0}
+
+/* ---------- Live: random groups ---------- */
+.groups{gap:12px}
+.grp-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.grp-l{font-size:14px;color:var(--muted)}
+.grp-row .btn{margin-left:auto}
+.grp-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:8px}
+.grp-list li{display:grid;gap:2px;padding:9px 12px;border-radius:10px;background:var(--panel)}
+.grp-list b{font-size:13px;font-weight:600;color:var(--muted)}
+.grp-list span{font-size:14.5px;line-height:1.35}
+.grp-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.grp-foot .hint{flex:1}
+
+/* projector: groups in place of the seating chart */
+.pj-groups{min-height:0;overflow:hidden;display:grid}
+.pj-groups>ol{list-style:none;margin:0;padding:0;display:grid;gap:max(1vw,10px);grid-template-columns:repeat(auto-fit,minmax(clamp(160px,15vw,320px),1fr));align-content:start}
+.pj-groups>ol>li{background:var(--ppanel);border:2px solid var(--pline);border-radius:18px;padding:clamp(10px,1.1vw,20px) clamp(14px,1.4vw,24px)}
+.pj-groups h2{margin:0 0 .3em;font-size:clamp(14px,1.2vw,22px);font-weight:600;color:var(--pacc);text-transform:uppercase;letter-spacing:.06em}
+.pj-groups ul{list-style:none;margin:0;padding:0;display:grid;gap:.15em}
+.pj-groups ul li{font-size:clamp(20px,2vw,40px);font-weight:700;color:var(--pink);line-height:1.15}
+.is-remote #lvCol1{display:none}
+.is-remote .arr-bar .menu{margin-left:auto}

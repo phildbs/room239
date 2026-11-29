@@ -384,3 +384,29 @@ export function textToAgenda(text, old = []) {
     return { id: prev?.id || uid('a'), text: t, done: !!prev?.done, ...(indent ? { indent: true } : {}) };
   });
 }
+
+// ---------- Live tab layout (same on every device; saved in settings.layout) ----------
+export const TILES = {
+  call: 'Cold call', timer: 'Timer', notes: 'Notes', screen: 'On the projector',
+  att: 'Attendance', groups: 'Random groups', peek: 'Agenda · next item',
+};
+export const DEFAULT_LAYOUT = { desk: [['call', 'timer', 'notes'], ['screen', 'att', 'groups']], phone: ['call', 'timer', 'peek', 'notes', 'att'] };
+// Drop unknown or repeated tiles so a bad save can't break the page.
+export function normLayout(l) {
+  const seen = new Set(), ok = id => TILES[id] && !seen.has(id) && seen.add(id);
+  const desk = Array.isArray(l?.desk) && l.desk.length === 2 ? l.desk.map(c => (Array.isArray(c) ? c : []).filter(ok)) : clone(DEFAULT_LAYOUT.desk).map(c => c.filter(ok));
+  seen.clear();
+  const phone = (Array.isArray(l?.phone) ? l.phone : DEFAULT_LAYOUT.phone).filter(ok);
+  return { desk, phone };
+}
+
+// ---------- random groups ----------
+// Groups of at least `size` (extras join existing groups), dealt from a shuffled list.
+export function makeGroups(ids, size = 3, rand = Math.random) {
+  const a = [...ids];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  const k = Math.max(1, Math.floor(a.length / Math.max(1, size)));
+  const out = Array.from({ length: Math.min(k, a.length) }, () => []);
+  a.forEach((id, i) => out[i % out.length].push(id));
+  return out;
+}
