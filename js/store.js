@@ -1,7 +1,7 @@
 // Data layer. Cloud mode uses the artifact's db (saved, synced) and room (instant pokes).
 // Local mode (no Claude runtime, or offline at start) keeps everything in this browser and
 // syncs open tabs on this device with BroadcastChannel.
-import { clone, defaultLive } from './util.js';
+import { clone, defaultLive, normLayout, layoutDoc, groupLists, nestedArrayAt } from './util.js';
 import { FIREBASE_CONFIG } from './config.js';
 
 const CACHE = 'room239-cache-v1';
@@ -108,8 +108,19 @@ async function flush(path) {
   }
 }
 
+// Firestore refuses lists inside lists. The first versions of the tile layout and random groups
+// were saved that way; browsers may still hold them, so convert them before sending.
+function storable(path, d) {
+  if (d == null) return d;
+  if (path === 'app/config' && d.settings?.layout) d.settings.layout = layoutDoc(normLayout(d.settings.layout));
+  if (path === 'live/state' && d.groups?.list) d.groups.list = groupLists(d.groups).map(ids => ({ ids }));
+  const at = nestedArrayAt(d);
+  if (at) console.error(`Can't save ${path}: a list inside a list at ${at}. Firestore refuses that.`);
+  return d;
+}
+
 function write(path, data) {
-  pending.set(path, data == null ? null : clone(data));
+  pending.set(path, data == null ? null : storable(path, clone(data)));
   countUnsaved();
   flush(path);
 }
