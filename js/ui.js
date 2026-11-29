@@ -96,3 +96,19 @@ export function flashLabel(btn, text, ms = 1400) {
   btn.textContent = text;
   btn._flash.t = setTimeout(() => { btn.innerHTML = btn._flash.html; btn._flash = null; }, ms);
 }
+
+// Light or dark for the workspace and phone remote. Saved per device, since a laptop and a phone
+// may want different looks. 'auto' follows the device. The projector has its own look in Settings.
+const APPEARANCE_KEY = 'room239-appearance';
+export function getAppearance() {
+  try { const v = localStorage.getItem(APPEARANCE_KEY); return v === 'light' || v === 'dark' ? v : 'auto'; } catch (e) { return 'auto'; }
+}
+export function applyAppearance(v = getAppearance()) {
+  if (document.body.classList.contains('v-projector')) return;
+  if (v === 'light' || v === 'dark') document.documentElement.dataset.theme = v;
+  else delete document.documentElement.dataset.theme;
+}
+export function setAppearance(v) {
+  try { if (v === 'auto') localStorage.removeItem(APPEARANCE_KEY); else localStorage.setItem(APPEARANCE_KEY, v); } catch (e) {}
+  applyAppearance(v);
+}

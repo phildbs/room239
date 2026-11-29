@@ -9,7 +9,7 @@ import { mountRoster } from './roster.js';
 import { mountSchedule } from './schedule.js';
 import { mountSettings } from './settings.js';
 import { liveClassId, keyAction, runKeyAction } from './actions.js';
-import { icon, initMenus, flashLabel } from './ui.js';
+import { icon, initMenus, flashLabel, applyAppearance } from './ui.js';
 
 // The artifact's own address, so links open the other views in a new window.
 const ARTIFACT_URL = 'https://claude.ai/artifact/VaTEoikMqqGo9uvxqefuD2';
@@ -26,11 +26,13 @@ function route() {
   if (mounted) { location.reload(); return; } // views keep listeners; a clean start is simplest
   mounted = view;
   document.body.className = 'v-' + view;
+  applyAppearance();
   if (view === 'projector') mountProjector(app);
   else if (view === 'remote') mountRemote(app);
   else mountTeacher(app);
 }
 window.addEventListener('hashchange', route);
+window.addEventListener('storage', e => { if (e.key === 'room239-appearance') applyAppearance(); });
 
 function statusText() {
   if (S.mode === 'loading') return ['Connecting…', 'wait'];

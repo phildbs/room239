@@ -1,7 +1,7 @@
 // Settings: classroom, projector look, name privacy, cold call, clicker keys, account, backup.
 import { S, onChange, patchConfig, exportAll, replaceAll, getDownloads, changePassword, signOutAll } from './store.js';
 import { esc, keyName } from './util.js';
-import { icon, flashLabel } from './ui.js';
+import { icon, flashLabel, getAppearance, setAppearance } from './ui.js';
 
 const ACTS = { call: 'Cold call', pass: 'Pass and roll again', clear: 'Close the spotlight', timer: 'Start / pause timer', black: 'Blank the screen' };
 // One choice instead of a length slider plus a suspense switch.
@@ -15,6 +15,10 @@ export function mountSettings(root) {
     <section class="card set"><h3>Classroom</h3>
       <div class="srow"><label class="stx" for="stTeacher"><b>Your name</b><span>As students know you. Printed on sub charts.</span></label><input id="stTeacher" placeholder="e.g. Mr. Smith"></div>
       <div class="srow"><label class="stx" for="stRoom"><b>Room</b><span>Shown at the top of this workspace.</span></label><input id="stRoom" placeholder="Room 239"></div>
+    </section>
+
+    <section class="card set"><h3>This device</h3>
+      <div class="srow"><div class="stx"><b>Appearance</b><span>Light or dark for this workspace and the phone remote on this device. Automatic follows the device's setting.</span></div><div class="seg" id="stLook"><button data-v="auto">Automatic</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
     </section>
 
     <section class="card set"><h3>Projector</h3>
@@ -60,7 +64,7 @@ export function mountSettings(root) {
     if (document.activeElement !== $('#stRoom')) $('#stRoom').value = S.config.room || '';
     const press = (sel, v) => root.querySelectorAll(sel + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
     const roll = rollOf(s);
-    press('#stTheme', s.theme || 'chalk'); press('#stNames', s.names || 'nick'); press('#stStyle', s.rollStyle || 'wheel'); press('#stRoll', roll);
+    press('#stLook', getAppearance()); press('#stTheme', s.theme || 'chalk'); press('#stNames', s.names || 'nick'); press('#stStyle', s.rollStyle || 'wheel'); press('#stRoll', roll);
     $('#stRollHint').textContent = { instant: 'The name appears right away.', quick: 'A two-second roll.', standard: 'About three and a half seconds, with a near miss.', dramatic: 'A long roll with a near miss. Good for fun days.' }[roll];
     $('#stStyleRow').hidden = roll === 'instant';
     $('#stSound').checked = s.timerSound !== false; $('#stFair').checked = s.fair !== false; $('#stPass').checked = s.pass !== false;
@@ -77,6 +81,7 @@ export function mountSettings(root) {
 
   root.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (seg.id === 'stLook') { setAppearance(b.dataset.v); render(); return; }
     if (seg.id === 'stRoll') { set(s => { Object.assign(s, ROLLS[b.dataset.v]); }); return; }
     const k = { stTheme: 'theme', stNames: 'names', stStyle: 'rollStyle' }[seg.id];
     set(s => { s[k] = b.dataset.v; });

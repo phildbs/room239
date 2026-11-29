@@ -35,12 +35,14 @@ Three views, chosen by URL hash (`js/app.js` router):
 - One control per kind of choice: `.sw` switch for on/off, `.seg` segmented for pick-one, `<details class="menu">` for rare actions, `.btn.quiet` / `.ic` for minor ones.
 - Don't add duplicate toggles. Each projector element has exactly one switch on the Live tab's "On the projector" card. Banner and agenda use the class's `banner.on` / `agenda.on`; the switch also turns `live.widgets.banner/agenda` back on if an older setup had them off. Chart and timer use `live.widgets`.
 - "Follow the bell schedule" (`live.auto`) is an item in the Live class picker menu. Projector theme lives in Settings only.
+- Workspace light/dark is Settings → This device → Appearance (Automatic, Light, Dark). It is saved per device in localStorage (`room239-appearance`), not in Firebase, and sets `data-theme` on `<html>` via `applyAppearance()` in `js/ui.js`. It never applies to the projector, which has its own look.
 - Pass, +1 and Done appear only once a student has been called. Timer ±1 buttons appear only while it runs.
 - Destructive actions take two taps (`confirmTap`) and live in ⋯ menus.
 - Roll animation is one setting: Instant (rollLen 0), Quick (2), Standard (3.5, near miss) or Dramatic (5.5, near miss). `actions.coldCall` uses `rollLen ?? 3.5`, so 0 means instant.
 
 ## Status (last updated 2026-11-29)
 Redesign is done on every tab: shared visual system, Live tab, phone remote, Settings, Roster, Seating and Schedule.
+- Settings has an Appearance choice (Automatic / Light / Dark) for the workspace and phone remote.
 - Seating: Clear unlocked seats and the room actions (new, duplicate, delete) are in ⋯ menus with two-tap confirms. "Shuffle rules" and "Saved arrangements" are `details.fold` cards (open state kept in `ui.open`, since the side panel redraws on every change; fold contents go in `.fold-body` because `<details>` children don't get the card's grid gap). The canvas is a card with a legend under it (seats mode only).
 - Schedule: bell times are read-only with an Edit button (`editingBells`), "Right now" points to the Live picker instead of a second auto switch, 5 upcoming days, "Remove the calendar" is in a ⋯ menu. The 30 s refresh skips the rotation card while its menu is open, so close the menu (`closeMenu`) before an action that should redraw it.
 
