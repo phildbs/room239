@@ -152,6 +152,7 @@ details.fold>summary h3{margin-right:auto}
 details.fold>summary .i{color:var(--subtle);transition:transform .15s}
 details.fold[open]>summary .i{transform:rotate(180deg)}
 details.fold:not([open]){gap:0}
+.fold-body{display:grid;gap:12px;padding-top:14px}
 
 /* ---------- workspace shell ---------- */
 .tw{min-height:100%;display:grid;grid-template-rows:auto 1fr}
@@ -296,6 +297,9 @@ details.fold:not([open]){gap:0}
 .sc-ex li b{font-weight:500}
 .sc-ex li.past{opacity:.5}
 .sc-exadd{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:8px}
+.sc-bells{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:0 28px}
+.sc-bells li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line2);font-variant-numeric:tabular-nums}
+.sc-bells b{font-weight:500}
 .rot-days{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .rot-days li{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:10px;padding:4px 0}
 .rot-days li.is-today .rd{font-weight:600;color:var(--brand)}
@@ -323,7 +327,7 @@ details.sub summary{cursor:pointer;font-weight:500;color:var(--brand);min-height
 .kact{font-weight:500;font-size:14.5px}
 .kchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 @media(max-width:900px){.sb-body{grid-template-columns:minmax(0,1fr)}.sb-canvas{position:static}.rs-wrap{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:640px){.rs-add{grid-template-columns:1fr 1fr}.sc-exadd{grid-template-columns:1fr 1fr}.sc-ex li{grid-template-columns:1fr auto}.keyrow{grid-template-columns:1fr}.srow{grid-template-columns:minmax(0,1fr)}.srow>input{width:100%}.rot-days li{grid-template-columns:92px 1fr}.rb i{width:26px;height:26px}.sb-tools{margin-left:0}}
+@media(max-width:640px){.rs-add{grid-template-columns:1fr 1fr}.sc-exadd{grid-template-columns:1fr 1fr}.sc-ex li{grid-template-columns:1fr auto}.keyrow{grid-template-columns:1fr}.srow{grid-template-columns:minmax(0,1fr)}.srow>input{width:100%}.rot-days li{grid-template-columns:92px 1fr}.rb i{width:26px;height:26px}.sb-tools{margin-left:0}.sb-tools .inl select{min-width:0;max-width:150px}}
 
 /* ---------- projector ---------- */
 .v-projector{overflow:hidden}

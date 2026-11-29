@@ -2,7 +2,7 @@
 // schedule is still available for schools without a rotation.
 import { S, onChange, patchConfig } from './store.js';
 import { esc, uid, detectPeriod, fmtClock, todayStr, blockOf } from './util.js';
-import { setAuto } from './actions.js';
+import { icon, confirmTap, closeMenu } from './ui.js';
 import { CALENDAR_2026_27 } from './calendar.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -12,7 +12,7 @@ export function mountSchedule(root) {
   root.innerHTML = `
   <div class="sc-wrap">
     <section class="card sc-now"><h3>Right now</h3><p id="scNow" class="big-line"></p>
-      <label class="sw"><input type="checkbox" id="scAuto"><span>Switch the projector to the class that's in session</span></label></section>
+      <p class="muted small" id="scAutoNote"></p></section>
     <section class="card" id="scRot"></section>
     <section class="card"><h3>Special days</h3>
       <p class="muted small">Snow days, delays, testing. A "No school" day here overrides the calendar for that date.</p>
@@ -33,29 +33,42 @@ export function mountSchedule(root) {
   const schedOpts = (sel, none = true) => (none ? `<option value="none" ${sel === 'none' ? 'selected' : ''}>No school</option>` : '') + (cfg().schedules || []).map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
   const myBlocks = () => new Set(Object.values(S.classes).map(blockOf).filter(Boolean));
 
+  let editingBells = false;
+  const hasTime = x => x?.start && x?.end;
+  const span = x => hasTime(x) ? `${esc(fmtClock(x.start))} – ${esc(fmtClock(x.end))}` : '<span class="muted">Not set</span>';
+  const timeRow = (key, i, x) => `<tr><td><b>Period ${i + 1}</b></td><td><input type="time" data-${key}="${i}" data-f="start" value="${esc(x?.start || '')}" aria-label="${key === 'half' ? 'Half day period' : 'Period'} ${i + 1} start"></td><td><input type="time" data-${key}="${i}" data-f="end" value="${esc(x?.end || '')}" aria-label="${key === 'half' ? 'Half day period' : 'Period'} ${i + 1} end"></td></tr>`;
+
+  function bellsHTML(slots, half) {
+    const missing = slots.filter(hasTime).length < 6;
+    if (editingBells) return `<div class="card-head"><h4>Bell times</h4><button class="btn small go" id="scBellsDone">${icon('check')}Done</button></div>
+      <div class="scroll"><table class="sc-table bell"><thead><tr><th>Period</th><th>Starts</th><th>Ends</th></tr></thead><tbody>
+      ${[0, 1, 2, 3, 4, 5].map(i => timeRow('slot', i, slots[i])).join('')}</tbody></table></div>
+      <h4>Half-day times (early release)</h4>
+      <div class="scroll"><table class="sc-table bell"><tbody>${[0, 1, 2].map(i => timeRow('half', i, half[i])).join('')}</tbody></table></div>`;
+    if (missing && !slots.some(hasTime)) return `<p class="note">Add the bell times so the projector can switch classes on its own.</p>
+      <div><button class="btn" id="scBellsEdit">${icon('timer')}Add bell times</button></div>`;
+    return `<div class="card-head"><h4>Bell times</h4><button class="btn small quiet" id="scBellsEdit">${icon('pencil')}Edit</button></div>
+      ${missing ? '<p class="note">Some periods have no times yet, so the projector can\'t switch for them.</p>' : ''}
+      <ul class="sc-bells">${[0, 1, 2, 3, 4, 5].map(i => `<li><b>Period ${i + 1}</b><span>${span(slots[i])}</span></li>`).join('')}</ul>
+      ${half.some(hasTime) ? `<p class="muted small">Half days: ${half.map((x, i) => hasTime(x) ? `P${i + 1} ${esc(fmtClock(x.start))}–${esc(fmtClock(x.end))}` : '').filter(Boolean).join(' · ')}</p>` : ''}`;
+  }
+
   function rotationHTML() {
     const rot = cfg().rotation;
     if (!rot?.days) return `<h3>Block rotation</h3>
       <p>Load the 2026–27 block calendar so the app knows which blocks meet each day, and in what order.</p>
       <div><button class="btn go" id="scLoad">Load the 2026–27 block calendar</button></div>`;
-    const slots = rot.slots || [];
-    const half = rot.halfSlots || [];
     const total = Object.keys(rot.days).length;
     const today = todayStr();
-    const upcoming = Object.keys(rot.days).filter(d => d >= today).sort().slice(0, 10);
+    const upcoming = Object.keys(rot.days).filter(d => d >= today).sort().slice(0, 5);
     const mine = myBlocks();
-    const missingTimes = slots.filter(s => s?.start && s?.end).length < 6;
-    return `<div class="lv-head"><h3>Block rotation</h3><span class="muted small">${esc(rot.name || 'Calendar')} · ${total} school days</span></div>
-      ${missingTimes ? '<p class="note">Add the bell times below so the projector can switch classes on its own.</p>' : ''}
-      <div class="scroll"><table class="sc-table bell"><thead><tr><th>Period</th><th>Starts</th><th>Ends</th></tr></thead><tbody>
-      ${[0, 1, 2, 3, 4, 5].map(i => `<tr><td><b>Period ${i + 1}</b></td><td><input type="time" data-slot="${i}" data-f="start" value="${esc(slots[i]?.start || '')}" aria-label="Period ${i + 1} start"></td><td><input type="time" data-slot="${i}" data-f="end" value="${esc(slots[i]?.end || '')}" aria-label="Period ${i + 1} end"></td></tr>`).join('')}
-      </tbody></table></div>
-      <details class="sub"><summary>Half-day times (early release)</summary>
-      <table class="sc-table bell"><tbody>${[0, 1, 2].map(i => `<tr><td><b>Period ${i + 1}</b></td><td><input type="time" data-half="${i}" data-f="start" value="${esc(half[i]?.start || '')}" aria-label="Half day period ${i + 1} start"></td><td><input type="time" data-half="${i}" data-f="end" value="${esc(half[i]?.end || '')}" aria-label="Half day period ${i + 1} end"></td></tr>`).join('')}</tbody></table></details>
-      <h4>Coming up</h4>
+    return `<div class="card-head"><div><h3>Block rotation</h3><span class="muted small">${esc(rot.name || 'Calendar')} · ${total} school days</span></div>
+        <details class="menu"><summary class="btn small icon quiet" aria-label="More calendar options">${icon('more')}</summary>
+          <div class="menu-pop"><button class="mi danger" id="scUnload" data-keep>${icon('trash')}Remove the calendar</button></div></details></div>
+      ${bellsHTML(rot.slots || [], rot.halfSlots || [])}
+      <h4>Next 5 school days</h4>
       <ul class="rot-days">${upcoming.map(d => `<li class="${d === today ? 'is-today' : ''}"><span class="rd">${esc(fmtDate(d))}</span><span class="rb">${rot.days[d].split('').map(L => `<i class="${mine.has(L) ? 'mine' : ''}">${L === 'H' ? 'HR' : L}</i>`).join('')}</span></li>`).join('') || '<li class="muted">No more school days on this calendar.</li>'}</ul>
-      <p class="muted small">Highlighted letters are blocks that have a class in this app. Set each class's block on the Roster tab.</p>
-      <div><button class="btn ghost small danger" id="scUnload">Remove the calendar</button></div>`;
+      <p class="muted small">Highlighted letters are blocks that have a class in this app. Set each class's block on the Roster tab.</p>`;
   }
 
   function render() {
@@ -65,11 +78,11 @@ export function mountSchedule(root) {
       : p.now ? `${p.now.name}${p.now.classId && S.classes[p.now.classId] ? ' · ' + S.classes[p.now.classId].name : ''}, until ${fmtClock(p.now.end)}.`
       : p.next ? `Between periods. Next: ${p.next.name} at ${fmtClock(p.next.start)}.`
       : p.kind === 'rotation' ? `Today's order: ${p.periods.map(x => x.block).join(' ')}.` : 'School day is over.';
-    $('#scAuto').checked = !!S.live.auto;
+    $('#scAutoNote').textContent = S.live.auto ? 'The projector follows this schedule. Change that from the class picker on the Live tab.' : 'The projector stays on the class you pick. To follow the bell schedule, choose it in the class picker on the Live tab.';
     if (root.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox]),select')) return;
-    $('#scRot').innerHTML = rotationHTML();
+    if (!$('#scRot details.menu[open]')) $('#scRot').innerHTML = rotationHTML();
     $('#scFixedWrap').hidden = !!cfg().rotation?.days && !(cfg().schedules || []).some(s => s.periods?.length);
-    $('#scFixed').innerHTML = `<div class="lv-head"><span></span><button class="btn small" id="scAddSched">Add a schedule</button></div>` +
+    $('#scFixed').innerHTML = `<div class="card-head"><span></span><button class="btn small" id="scAddSched">Add a schedule</button></div>` +
       (cfg().schedules || []).map(s => `<div class="sc-sched" data-sch="${esc(s.id)}">
         <div class="inlrow"><input class="sc-name" value="${esc(s.name)}" aria-label="Schedule name">${(cfg().schedules || []).length > 1 ? `<button class="ic danger" data-delsch aria-label="Delete schedule">✕</button>` : ''}</div>
         <div class="scroll"><table class="sc-table"><thead><tr><th>Period</th><th>Starts</th><th>Ends</th><th>Class</th><th></th></tr></thead><tbody>
@@ -83,16 +96,13 @@ export function mountSchedule(root) {
     $('#scExSched').innerHTML = schedOpts('none');
   }
 
-  $('#scAuto').addEventListener('change', e => setAuto(e.target.checked));
-  let unArm = 0;
   root.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const sch = b.closest('[data-sch]')?.dataset.sch;
     if (b.id === 'scLoad') edit(c => { c.rotation = { name: CALENDAR_2026_27.name, days: CALENDAR_2026_27.days, off: CALENDAR_2026_27.off, slots: c.rotation?.slots || [], halfSlots: c.rotation?.halfSlots || [] }; });
-    if (b.id === 'scUnload') {
-      if (Date.now() - unArm > 3000) { unArm = Date.now(); b.textContent = 'Tap again to remove'; setTimeout(() => { b.textContent = 'Remove the calendar'; }, 3000); return; }
-      edit(c => { delete c.rotation; });
-    }
+    if (b.id === 'scUnload') confirmTap(b, 'Tap again to remove the calendar', () => { editingBells = false; closeMenu(b); edit(c => { delete c.rotation; }); });
+    if (b.id === 'scBellsEdit') { editingBells = true; render(); root.querySelector('[data-slot="0"]')?.focus(); }
+    if (b.id === 'scBellsDone') { editingBells = false; render(); }
     if (b.id === 'scAddSched') edit(c => { c.schedules.push({ id: uid('sch'), name: 'Early release', periods: [] }); });
     if (b.hasAttribute('data-addp')) edit(c => {
       const s = c.schedules.find(x => x.id === sch); const last = s.periods[s.periods.length - 1];
