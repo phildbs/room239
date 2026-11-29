@@ -50,6 +50,21 @@ Redesign is done on every tab: shared visual system, Live tab, phone remote, Set
 ## How to check your work
 No server is needed. To test without Firebase, serve the folder and swap `js/config.js` to `export const FIREBASE_CONFIG = null;` **without committing it**, or intercept that file in Playwright. That puts the app in local mode, where onboarding creates fake data. Take screenshots at 1440 wide and 390 wide, and watch the console for errors.
 
+## Publishing to room239.com (read this before you finish)
+The people who ask for changes here are teachers, not developers. More than one teacher works with Claude on this repo (Dave among them). They will say "deploy it", "make it live", "put it on the site" or "just do it for me". They don't know git, and they won't open GitHub to click buttons. You do the whole publish for them.
+
+Talk to them in plain words. Don't say PR, merge, branch or commit without explaining it. Say "the change is saved but not on the website yet", then "it's live now".
+
+Steps:
+1. **Before starting**, fetch `main` and start your branch from it, because the other teacher may have published since. If your session's branch was already merged, reset it to `origin/main` first.
+2. **Make and check the change** (see "How to check your work"). Update **Status** and **Next up** above in the same commit.
+3. **Push the branch and open a pull request into `main`** with the GitHub tools. Short title, plain description of what the teacher will see.
+4. **Ask once whether to publish it now** ("Want me to put this on the live site?"), unless they already said to publish. Merging changes the site students and the class see, so get a yes for each change.
+5. **Merge it yourself** with the GitHub merge tool (merge method `merge`, pass the head SHA). Don't send them to GitHub to click the button.
+6. **Tell them it's live** and what to look at. GitHub Pages takes 1–2 minutes. Cloud sessions often can't open room239.com (the network blocks it), so say you couldn't check it yourself and tell them to refresh the site and what they should see.
+
+If the pull request can't merge because the other teacher changed the same files, merge `main` into your branch, fix the conflicts, check again, push, then merge. Never force-push `main` or push to it directly.
+
 ## Git
-- Work on a feature branch and open a PR into `main`. Pushing to `main` publishes the live site.
+- Work on a feature branch and open a PR into `main`. Merging into `main` publishes the live site (see above).
 - Write short commit messages that say what changed for the teacher.
