@@ -32,6 +32,7 @@ export function mountSettings(root) {
       <div class="srow"><div class="stx"><b>Roll animation</b><span id="stRollHint"></span></div><div class="seg" id="stRoll"><button data-v="instant">Instant</button><button data-v="quick">Quick</button><button data-v="standard">Standard</button><button data-v="dramatic">Dramatic</button></div></div>
       <div class="srow" id="stStyleRow"><div class="stx"><b>Roll style</b><span>How the highlight moves before it lands.</span></div><div class="seg" id="stStyle"><button data-v="wheel">Around the room</button><button data-v="scatter">Random hops</button></div></div>
       <div class="srow"><label class="stx" for="stFair"><b>Show who has been called</b><span>Fade their desks and show how many are left this round.</span></label><label class="sw"><input type="checkbox" id="stFair"></label></div>
+      <div class="srow"><label class="stx" for="stCallColor"><b>Use the class colour</b><span>The roll and the chosen student light up in the class's colour instead of the look's highlight colour.</span></label><label class="sw"><input type="checkbox" id="stCallColor"></label></div>
       <div class="srow"><label class="stx" for="stPass"><b>Allow pass</b><span>A student can pass and the roll goes again.</span></label><label class="sw"><input type="checkbox" id="stPass"></label></div>
     </div></details>
 
@@ -68,7 +69,7 @@ export function mountSettings(root) {
     press('#stLook', getAppearance()); press('#stTheme', THEMES[s.theme] ? s.theme : 'chalk'); press('#stNames', s.names || 'nick'); press('#stStyle', s.rollStyle || 'wheel'); press('#stRoll', roll);
     $('#stRollHint').textContent = { instant: 'The name appears right away.', quick: 'A two-second roll.', standard: 'About three and a half seconds, with a near miss.', dramatic: 'A long roll with a near miss. Good for fun days.' }[roll];
     $('#stStyleRow').hidden = roll === 'instant';
-    $('#stSound').checked = s.timerSound !== false; $('#stFair').checked = s.fair !== false; $('#stPass').checked = s.pass !== false;
+    $('#stSound').checked = s.timerSound !== false; $('#stFair').checked = s.fair !== false; $('#stPass').checked = s.pass !== false; $('#stCallColor').checked = !!s.callColor;
     const keys = s.keys || {};
     $('#stKeysEdit').innerHTML = editingKeys ? 'Done' : `${icon('pencil')}Edit`;
     $('#stKeys').innerHTML = Object.entries(ACTS).map(([a, label]) => `<div class="keyrow"><span class="kact">${label}</span><span class="kchips">${
@@ -99,7 +100,7 @@ export function mountSettings(root) {
   }));
   $('#stTeacher').addEventListener('change', e => patchConfig(c => { c.teacher = e.target.value.trim(); }));
   $('#stRoom').addEventListener('change', e => patchConfig(c => { c.room = e.target.value.trim(); }));
-  [['stSound', 'timerSound'], ['stFair', 'fair'], ['stPass', 'pass']].forEach(([id, k]) => $('#' + id).addEventListener('change', e => set(s => { s[k] = e.target.checked; })));
+  [['stSound', 'timerSound'], ['stFair', 'fair'], ['stPass', 'pass'], ['stCallColor', 'callColor']].forEach(([id, k]) => $('#' + id).addEventListener('change', e => set(s => { s[k] = e.target.checked; })));
   $('#stKeysEdit').addEventListener('click', () => { editingKeys = !editingKeys; learning = null; render(); });
   $('#stKeys').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;

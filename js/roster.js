@@ -18,7 +18,7 @@ export function mountRoster(root, ctx) {
         <span class="muted small" id="rsCount"></span>
         <label class="inl">Block <select id="rsBlock"><option value="">None</option>${'ABCDEFG'.split('').map(L => `<option value="${L}">${L}</option>`).join('')}</select></label>
         <details class="menu" id="rsColorMenu"><summary class="btn small" aria-label="Class colour" title="Class colour"><i class="cdot" id="rsColorDot"></i>Colour</summary>
-          <div class="menu-pop"><div class="mlabel">Class colour</div><div class="swatches" id="rsSwatches">${CLASS_COLORS.map(([v, n]) => `<button class="mi sw-c" data-color="${v}" style="--c:${v}" aria-label="${n}" title="${n}"></button>`).join('')}</div>
+          <div class="menu-pop colors"><div class="mlabel">Class colour</div><div class="swatches" id="rsSwatches">${CLASS_COLORS.map(([v, n]) => `<button class="mi sw-c" data-color="${v}" style="--c:${v}" aria-label="${n}" title="${n}"></button>`).join('')}</div>
             <div class="msep"></div><button class="mi" data-color="">${icon('x')}No colour</button>
             <p class="hint">Shows as a stripe on the projector and next to the class name here.</p></div></details>
         <details class="menu"><summary class="btn small icon" aria-label="More class options">${icon('more')}</summary>
