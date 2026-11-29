@@ -615,7 +615,7 @@ button.el-tx{cursor:pointer}
 .fold-tg:hover .chev{color:var(--ink)}
 .fold-tg[aria-expanded=true] .chev{transform:rotate(180deg)}
 [data-fold]:not(.folded) .fold-tg .fold-sum{visibility:hidden}
-[data-fold].folded>:not(.card-head){display:none!important}
+[data-fold].folded>:not(.card-head):not(.tile-bar){display:none!important}
 [data-fold].folded .card-head details.menu,[data-fold].folded .card-head .sub{display:none}
 .card.folded{gap:0}
 .call.folded{padding-bottom:18px}
