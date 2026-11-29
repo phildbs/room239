@@ -25,12 +25,13 @@ export function mountRoster(root, ctx) {
           </div></details>
       </div>
       <div class="scroll"><table class="roster" id="rsTable">
-        <thead><tr><th>First</th><th>Last</th><th>Goes by</th><th class="c">Participation</th><th></th><th></th></tr></thead>
+        <thead><tr><th>First</th><th>Last</th><th>Goes by</th><th>Notes</th><th class="c">Participation</th><th></th><th></th></tr></thead>
         <tbody></tbody></table></div>
       <form class="rs-add" id="rsAdd">
         <input id="rsFirst" placeholder="First name" aria-label="First name">
         <input id="rsLast" placeholder="Last name" aria-label="Last name">
         <input id="rsNick" placeholder="Goes by (optional)" aria-label="Goes by">
+        <input id="rsNote" placeholder="Notes (optional)" aria-label="Notes">
         <button class="btn" type="submit">${icon('plus')}Add student</button>
       </form>
       <details class="paste"><summary>${icon('agenda')}Paste a list of names</summary>
@@ -61,9 +62,10 @@ export function mountRoster(root, ctx) {
       <td><input data-f="first" value="${esc(s.first || '')}" aria-label="First name"></td>
       <td><input data-f="last" value="${esc(s.last || '')}" aria-label="Last name"></td>
       <td><input data-f="nick" value="${esc(s.nick || '')}" aria-label="Goes by" placeholder="—"></td>
+      <td class="notes"><input data-f="note" value="${esc(s.note || '')}" aria-label="Notes" placeholder="—" title="${esc(s.note || '')}"></td>
       <td class="c"><span class="tally"><button class="ic hov" data-t="-1" aria-label="Minus one">${icon('minus')}</button><b>${s.tally || 0}</b><button class="ic hov" data-t="1" aria-label="Plus one">${icon('plus')}</button></span></td>
       <td class="r"><span class="tags">${tag(s, 'exempt', 'Skip cold call', 'Never cold called')}${tag(s, 'front', 'Front row', 'Seat near the board when shuffling')}</span></td>
-      <td class="c"><button class="ic danger hov" data-del aria-label="Remove student" title="Remove student">${icon('x')}</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No students yet. Add them below or paste a list.</td></tr>';
+      <td class="c"><button class="ic danger hov" data-del aria-label="Remove student" title="Remove student">${icon('x')}</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No students yet. Add them below or paste a list.</td></tr>';
   }
 
   const editStudent = (sid, fn) => patchClass(cid(), c => { const s = (c.students || []).find(x => x.id === sid); if (s) fn(s, c); });
@@ -85,10 +87,10 @@ export function mountRoster(root, ctx) {
   });
   $('#rsAdd').addEventListener('submit', e => {
     e.preventDefault();
-    const first = $('#rsFirst').value.trim(), last = $('#rsLast').value.trim(), nick = $('#rsNick').value.trim();
+    const first = $('#rsFirst').value.trim(), last = $('#rsLast').value.trim(), nick = $('#rsNick').value.trim(), note = $('#rsNote').value.trim();
     if (!first && !last) return;
-    patchClass(cid(), c => { c.students = (c.students || []).concat({ id: uid('s'), first, last, nick, exempt: false, front: false, tally: 0 }); });
-    $('#rsFirst').value = $('#rsLast').value = $('#rsNick').value = ''; $('#rsFirst').focus();
+    patchClass(cid(), c => { c.students = (c.students || []).concat({ id: uid('s'), first, last, nick, note, exempt: false, front: false, tally: 0 }); });
+    $('#rsFirst').value = $('#rsLast').value = $('#rsNick').value = $('#rsNote').value = ''; $('#rsFirst').focus();
   });
   $('#rsPaste').addEventListener('input', () => { const n = parseRoster($('#rsPaste').value).length; $('#rsPasteInfo').textContent = n ? `${n} student${n === 1 ? '' : 's'} found` : ''; });
   $('#rsPasteGo').addEventListener('click', () => {
