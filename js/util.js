@@ -430,3 +430,19 @@ export function makeGroups(ids, size = 3, rand = Math.random) {
   a.forEach((id, i) => out[i % out.length].push(id));
   return out;
 }
+
+// ---------- projector looks that follow the class colour ----------
+// 'cbold' (dark, high contrast) and 'clight' take their colours from the class on the projector.
+// CSS mixes the page from --cc; the highlight is adjusted here so it stays visible on each look.
+export function mixHex(a, b, t) {
+  const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const x = p(a), y = p(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+export function classLookVars(col) {
+  const cc = /^#[0-9a-f]{6}$/i.test(col || '') ? col : '#1f5c47';
+  let bright = cc, t = 0; while (lum(bright) < .16 && t < 1) { t += .1; bright = mixHex(cc, '#ffffff', t); } // on the dark look
+  let deep = cc; t = 0; while (lum(deep) > .2 && t < 1) { t += .1; deep = mixHex(cc, '#000000', t); }      // on the light look
+  return { '--cc': cc, '--ccBright': bright, '--ccBrightInk': inkOn(bright), '--ccDeep': deep, '--ccDeepInk': inkOn(deep) };
+}
+export const setClassLook = (el, col) => Object.entries(classLookVars(col)).forEach(([k, v]) => el.style.setProperty(k, v));
