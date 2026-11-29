@@ -1,6 +1,6 @@
 // Student-facing projector view. Shows only display names — never full rosters, tallies or flags.
 import { S, onChange, patchClass } from './store.js';
-import { esc, mdInline, displayNames, detectPeriod, fmtClock, fmtDur, serpentine, center, todayStr, classColor } from './util.js';
+import { esc, mdInline, displayNames, detectPeriod, fmtClock, fmtDur, serpentine, center, todayStr, classColor, lum, inkOn } from './util.js';
 import { liveClassId, roomOf, absentToday, leftThisRound, settings, keyAction, runKeyAction, clearSpot } from './actions.js';
 import { roomItemsHTML, nameSize } from './roomview.js';
 
@@ -71,6 +71,13 @@ export function mountProjector(root) {
     const col = classColor(cls);
     el('pj').classList.toggle('has-blk', !!col);
     if (col) el('pj').style.setProperty('--blk', col);
+    // Cold call highlight in the class colour (Settings → Cold call). Skipped when the colour
+    // would vanish into the look's background (black on a dark look, very pale on a light one).
+    const darkLook = !['day', 'paper'].includes(st.theme);
+    const useCol = st.callColor && col && (darkLook ? lum(col) > .04 : lum(col) < .75);
+    const chart = el('pjChart');
+    if (useCol) { chart.style.setProperty('--pacc', col); chart.style.setProperty('--paccInk', inkOn(col)); }
+    else { chart.style.removeProperty('--pacc'); chart.style.removeProperty('--paccInk'); }
 
     // banner
     const b = cls.banner || {};

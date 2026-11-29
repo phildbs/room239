@@ -105,6 +105,9 @@ export const CLASS_COLORS = [
 ];
 const BLOCK_COLOR = { A: '#2b9aa8', B: '#c9dc2c', C: '#2f6fd6', D: '#ec2f93', E: '#22a34a', F: '#f08a24', G: '#9b4fa8' };
 export const classColor = c => (c?.color !== undefined ? c.color : BLOCK_COLOR[blockOf(c)]) || '';
+// Text colour that reads on top of a hex colour, and its brightness (0 dark … 1 light).
+export const lum = hex => { const n = parseInt(String(hex).slice(1), 16); if (isNaN(n)) return 0.5; const ch = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * ch(n >> 16 & 255) + .7152 * ch(n >> 8 & 255) + .0722 * ch(n & 255); };
+export const inkOn = hex => lum(hex) > .3 ? '#111214' : '#ffffff';
 export const classForBlock = (classes, L) => Object.keys(classes || {}).find(id => blockOf(classes[id]) === L) || '';
 
 // The plan for one day: block rotation (if a rotation calendar is loaded) or a fixed bell schedule.
