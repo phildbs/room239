@@ -63,21 +63,23 @@ export const keyName = k => ({ ' ': 'Space', ArrowRight: '→', ArrowLeft: '←'
 
 // Parse a pasted roster: one student per line. "First Last", "Last, First", tabs from spreadsheets.
 export function parseRoster(text) {
+  // One student per line. Columns (tabs from a spreadsheet, or commas): Last, First, Goes by, Notes.
+  // Goes by and Notes are optional; anything after the third comma stays in Notes. "First Last" also works.
+  const clean = v => (v || '').trim().replace(/\s+/g, ' ');
   return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
-    let first = '', last = '';
-    const cells = line.split('\t').map(c => c.trim()).filter(Boolean);
-    if (cells.length >= 2) {
-      // spreadsheet: guess "Last<TAB>First" if header-ish order unknown — assume Last, First like most SIS exports
-      [last, first] = cells;
+    let first = '', last = '', nick = '', note = '';
+    const tabs = line.split('\t');
+    while (tabs.length && !tabs[0].trim()) tabs.shift(); // skip blank leading columns
+    if (tabs.length >= 2) {
+      [last, first, nick, ...note] = tabs; note = note.filter(c => c.trim()).join(' ');
     } else if (line.includes(',')) {
-      const [a, b] = line.split(',');
-      last = a.trim(); first = (b || '').trim();
+      [last, first, nick, ...note] = line.split(','); note = note.join(',');
     } else {
       const parts = line.split(/\s+/);
       first = parts.shift();
       last = parts.join(' ');
     }
-    return { first: first.replace(/\s+/g, ' '), last: last.replace(/\s+/g, ' ') };
+    return { first: clean(first), last: clean(last), nick: clean(nick), note: clean(note) };
   }).filter(s => s.first || s.last);
 }
 
