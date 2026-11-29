@@ -324,3 +324,63 @@ export function timerValue(t, now = Date.now()) {
   if (t.mode === 'up') return (t.base || 0) + (t.running ? now - t.startedAt : 0);
   return t.running ? t.endsAt - now : (t.remaining ?? t.dur);
 }
+
+// ---------- planner: teacher notes per class per day (class.plans[YYYY-MM-DD] = { text, done }) ----------
+// Teacher-only. Never show these on the projector.
+export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+export const fromDs = ds => new Date(ds + 'T12:00');
+export function mondayOf(d = new Date()) { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+export const planOf = (cls, ds) => cls?.plans?.[ds] || { text: '', done: false };
+export const meetsOn = (config, classes, cid, date) => dayPlan(config, date, classes).periods.some(p => p.classId === cid);
+// The day a class's notes are about: today if it meets today, else its next meeting (within ~2 months), else today.
+export function noteDay(config, classes, cid, date = new Date()) {
+  for (let i = 0; i < 60; i++) { const d = addDays(date, i); if (meetsOn(config, classes, cid, d)) return todayStr(d); }
+  return todayStr(date);
+}
+// The most recent earlier day that has something written for this class.
+export function lastNote(cls, beforeDs) {
+  const ds = Object.keys(cls?.plans || {}).filter(d => d < beforeDs && (cls.plans[d].text || '').trim()).sort().pop();
+  return ds ? { ds, ...cls.plans[ds] } : null;
+}
+
+// ---------- agendas planned ahead ----------
+// A planned agenda lives with that day's notes: class.plans[YYYY-MM-DD].agenda = { title, items }.
+// class.agenda is what the projector shows. On the day, a planned agenda takes over until it is edited;
+// class.agenda.day records which day class.agenda holds. Edits made on the day are kept in that day's plan too.
+export function agendaFor(cls, ds = todayStr()) {
+  const cur = cls?.agenda || { title: 'Today', items: [], on: true };
+  const planned = cls?.plans?.[ds]?.agenda;
+  if (planned && cur.day !== ds) return { ...cur, title: planned.title || cur.title || 'Today', items: planned.items || [], day: ds };
+  return cur;
+}
+// The agenda for any day: today's is the live one, other days come from the plan.
+export const dayAgenda = (cls, ds) => ds === todayStr() ? agendaFor(cls, ds) : (cls?.plans?.[ds]?.agenda || { title: '', items: [] });
+// Keep a day's plan only while it holds something.
+export function tidyPlan(c, ds) {
+  const p = c.plans?.[ds]; if (!p) return;
+  const hasAg = (p.agenda?.items || []).length > 0;
+  if (!hasAg) delete p.agenda;
+  if (!(p.text || '').trim() && !p.done && !hasAg) delete c.plans[ds];
+}
+// Change a class's agenda for a day (on a copy of the class doc).
+export function editAgenda(c, ds, fn) {
+  const a = clone(dayAgenda(c, ds)); a.items = a.items || [];
+  fn(a);
+  if (ds === todayStr()) c.agenda = { title: a.title || '', items: a.items, on: c.agenda?.on ?? true, day: ds };
+  c.plans = c.plans || {};
+  const p = c.plans[ds] = { text: '', done: false, ...(c.plans[ds] || {}) };
+  p.agenda = { title: a.title || '', items: a.items };
+  tidyPlan(c, ds);
+}
+// "One item per line, - for a sub-item" text <-> agenda items. Keeps ids and ticks of lines that didn't change.
+export const agendaToText = items => (items || []).map(i => (i.indent ? '- ' : '') + i.text).join('\n');
+export function textToAgenda(text, old = []) {
+  const pool = [...(old || [])];
+  return String(text || '').split('\n').map(l => l.replace(/\s+$/, '')).filter(l => l.trim()).map(l => {
+    const indent = /^\s*[-–•]\s*/.test(l) || /^\s+\S/.test(l);
+    const t = l.replace(/^\s*[-–•]?\s*/, '');
+    const i = pool.findIndex(x => x.text === t && !!x.indent === indent);
+    const prev = i >= 0 ? pool.splice(i, 1)[0] : null;
+    return { id: prev?.id || uid('a'), text: t, done: !!prev?.done, ...(indent ? { indent: true } : {}) };
+  });
+}

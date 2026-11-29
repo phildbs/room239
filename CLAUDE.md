@@ -6,7 +6,7 @@ Read this first. More than one person (and more than one Claude session) edits t
 A classroom tool for a high school teacher, served at room239.com (GitHub Pages from `main`, `CNAME` file). Plain HTML, CSS and JS modules. No build step, no package.json, no tests. Edit the files and reload.
 
 Three views, chosen by URL hash (`js/app.js` router):
-- `#teacher` (default): the workspace, with tabs Live, Seating, Roster, Schedule and Settings
+- `#teacher` (default): the workspace, with tabs Live, Planner, Seating, Roster, Schedule and Settings
 - `#projector`: the student-facing screen (press F for full screen)
 - `#remote`: the phone remote, with bottom tabs Live, Screen and Students
 
@@ -23,6 +23,7 @@ Three views, chosen by URL hash (`js/app.js` router):
 | `js/ui.js` | Shared UI helpers: `icon(name)` inline SVG set, `initMenus()` for `<details class="menu">` pop-ups, `confirmTap()` for two-tap destructive buttons, `flashLabel()`, `foldCard()` / `foldOpen()` / `initFolds()` for folding cards, `LOGO` (the room-from-above mark; `index.html` has the same drawing as the tab icon, so change both) |
 | `js/live.js` | Live dashboard and phone remote (same DOM; `remote: true` adds `.is-remote` and bottom tabs via `data-rt` / `data-tab`) |
 | `js/actions.js` | Shared actions: cold call, pass, timer, blank, widgets, live class |
+| `js/planner.js` | Planner tab: a Mon–Fri week of class periods with a note box and done checkbox per class meeting. `savePlan()` / `savePlanSoon()` are shared with the Live tab's Notes card |
 | `js/projector.js` | Student screen |
 | `js/seating.js`, `js/roomview.js`, `js/pdf.js` | Seating builder, room drawing, printable sub chart |
 | `js/roster.js`, `js/schedule.js`, `js/settings.js` | The other tabs |
@@ -40,7 +41,7 @@ Three views, chosen by URL hash (`js/app.js` router):
 - Workspace light/dark is Settings → This device → Appearance (Automatic, Light, Dark). It is saved per device in localStorage (`room239-appearance`), not in Firebase, and sets `data-theme` on `<html>` via `applyAppearance()` in `js/ui.js`. It never applies to the projector, which has its own look.
 - Pass, +1 and Done appear only once a student has been called. Timer ±1 buttons appear only while it runs.
 - Destructive actions take two taps (`confirmTap`) and live in ⋯ menus.
-- Folding cards: less-used cards fold up, with a one-line summary shown only while folded. Build them with `foldCard()` (or `<details class="card fold" data-fold-key="…">` plus `foldOpen(key, default)` when the markup is inline). Each device remembers what's folded (localStorage `room239-folds`, saved by `initFolds()`). Settings cards start folded. On Schedule, Block rotation and Special days fold. On Seating, Room, Add to the room, Shuffle rules and Saved arrangements fold. The Live tab and Roster stay unfolded on purpose, so nothing needed mid-class is hidden. Keep buttons and menus out of a `<summary>` (a click there toggles the card), and keep each summary short and up to date in `render()`.
+- Folding cards: less-used cards fold up, with a one-line summary shown only while folded. Build them with `foldCard()` (or `<details class="card fold" data-fold-key="…">` plus `foldOpen(key, default)` when the markup is inline). Each device remembers what's folded (localStorage `room239-folds`, saved by `initFolds()`). Settings cards start folded. On Schedule, Block rotation and Special days fold. On Seating, Room, Add to the room, Shuffle rules and Saved arrangements fold. Roster stays unfolded. On the Live tab, Cold call, Timer, Notes and On the projector fold with a chevron in their header (a `.fold-tg` button, state in localStorage `room239-live-open`, the same object as Banner/Agenda/Attendance); a folded card shows a live summary such as "12 of 24 left" or "Running · 3:42". They aren't `<details>` because their headers hold menus and the Blank button. Keep buttons and menus out of a `<summary>` (a click there toggles the card), and keep each summary short and up to date in `render()`.
 - Roll animation is one setting: Instant (rollLen 0), Quick (2), Standard (3.5, near miss) or Dramatic (5.5, near miss). `actions.coldCall` uses `rollLen ?? 3.5`, so 0 means instant.
 
 ## Status (last updated 2026-11-29)
@@ -58,8 +59,13 @@ Redesign is done on every tab: shared visual system, Live tab, phone remote, Set
 - Settings → Cold call → "Use the class colour" (`settings.callColor`, off by default) sets `--pacc` / `--paccInk` on the projector's `#pjChart`, so the roll, the winner and the name card use the class colour. It falls back to the look's own highlight when the colour would vanish (`lum()` in `util.js`: near-black on dark looks, very pale on Daylight/Paper).
 - Schedule: bell times are read-only with an Edit button (`editingBells`), "Right now" points to the Live picker instead of a second auto switch, 5 upcoming days, "Remove the calendar" is in a ⋯ menu. The 30 s refresh skips the rotation card while its menu is open, so close the menu (`closeMenu`) before an action that should redraw it.
 
+- Planner tab (Nov 2026): a week grid like a paper plan book. Rows are periods, columns Mon–Fri, each cell the class that meets then (from the block rotation or the fixed schedule) with its colour, a note box and a done checkbox. Arrows, Today and Pick a date move between weeks; weekends open on the coming week; off days show their name. On phones it shows one day with a Mon–Fri switcher. Notes are `class.plans['YYYY-MM-DD'] = { text, done }` on the class doc (empty ones are deleted). They are teacher-only, like `student.note`: never show them on the projector.
+- Planned agendas: each Planner box has "Plan the agenda" and a copy button, both opening a day editor (`<dialog>` in `planner.js`) with the note, the agenda (a textarea, one item per line, `-` for a sub-item; `textToAgenda()` keeps ids and ticks of unchanged lines) and "Copy to another class" (any class meeting in the next 4 weeks; notes and/or agenda; two taps if it would replace something). A planned agenda is `plans[day].agenda = { title, items }`. `class.agenda` is still what the projector shows: on the day, `agendaFor(cls)` in `util.js` returns the planned agenda until `class.agenda.day` says today's has been loaded. All agenda edits go through `editAgenda(c, day, fn)`, which for today updates `class.agenda` and keeps a copy in that day's plan. Always read the agenda with `agendaFor()` (Live, projector), never `cls.agenda` directly.
+- Live tab: a Notes card edits the same note for the class on the projector, for today if it meets today, else its next meeting (`noteDay()` in `util.js`), and shows "Last time" (`lastNote()`). Clicking the date at the top opens the Planner. Cold call, Timer, Notes and On the projector can fold.
+
 ## Next up
-- Nothing planned from the redesign. Check dark mode and phone widths (390 wide) on every tab after changes.
+- Ideas not built yet: a printable week, dragging a box onto another day to copy it.
+- Check dark mode and phone widths (390 wide) on every tab after changes.
 
 ## How to check your work
 No server is needed. To test without Firebase, serve the folder and swap `js/config.js` to `export const FIREBASE_CONFIG = null;` **without committing it**, or intercept that file in Playwright. That puts the app in local mode, where onboarding creates fake data. Take screenshots at 1440 wide and 390 wide, and watch the console for errors. The service worker installs during tests; if a Playwright route seems to be ignored, create the context with `serviceWorkers: 'block'`. To test caching itself, serve a copy of the site with `Cache-Control: max-age=600` (like GitHub Pages), change a file, and check that a normal reload picks it up.

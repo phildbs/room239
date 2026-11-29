@@ -1,7 +1,8 @@
 // Live controls: the teacher dashboard ("Live" tab) and the phone remote (#remote).
 // One switch per thing on the projector, sitting next to that thing's content.
 import { S, onChange, patchClass } from './store.js';
-import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf, toMin, keyName, classColor } from './util.js';
+import { savePlan, savePlanSoon, savePlanNow } from './planner.js';
+import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf, toMin, keyName, classColor, todayStr, planOf, noteDay, lastNote, fromDs, agendaFor, editAgenda } from './util.js';
 import * as A from './actions.js';
 import { icon, confirmTap, flashLabel } from './ui.js';
 
@@ -9,15 +10,16 @@ const PRESETS = [1, 3, 5, 10, 15];
 const plain = s => String(s || '').replace(/\*\*|__|\*/g, '').replace(/\s+/g, ' ').trim();
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-export function mountLive(root, { remote = false, status = null, workspaceUrl = '' } = {}) {
-  const open = { banner: false, agenda: true, att: false };
+export function mountLive(root, { remote = false, status = null, workspaceUrl = '', openPlanner = null } = {}) {
+  const open = { banner: false, agenda: true, att: false, call: true, timer: true, screen: true, notes: true };
   try { Object.assign(open, JSON.parse(localStorage.getItem('room239-live-open') || '{}')); } catch (e) {}
   const saveOpen = () => { try { localStorage.setItem('room239-live-open', JSON.stringify(open)); } catch (e) {} };
 
+  const tg = (k, title, sumId) => `<button class="fold-tg" data-fold-tg="${k}" aria-expanded="true"><h3>${title}</h3><span class="fold-sum" id="${sumId}"></span>${icon('chev', 'chev')}</button>`;
   root.innerHTML = `
   <div class="dash${remote ? ' is-remote' : ''}" data-tab="live">
     <header class="ctx">
-      <div class="ctx-when"><h2 id="lvDate"></h2><p id="lvNow"></p></div>
+      <div class="ctx-when">${openPlanner ? `<button class="ctx-date" id="lvDateBtn" title="Open the week planner"><h2 id="lvDate"></h2>${icon('calendar')}</button>` : '<h2 id="lvDate"></h2>'}<p id="lvNow"></p></div>
       <div class="ctx-proj">
         <details class="menu" id="lvPick">
           <summary class="btn pick" aria-label="Class on the projector">${icon('monitor')}<i class="cdot" id="lvPickDot"></i><span class="nm" id="lvPickName"></span>${icon('chev')}</summary>
@@ -33,8 +35,8 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
 
     <div class="dash-grid">
       <div class="dash-col">
-        <section class="card call" data-rt="live" aria-label="Cold call">
-          <div class="card-head"><h3>Cold call</h3><span class="sub rm-only" id="lvLeftR"></span>
+        <section class="card call" data-rt="live" data-fold="call" aria-label="Cold call">
+          <div class="card-head">${tg('call', 'Cold call', 'lvCallSum')}<span class="sub rm-only" id="lvLeftR"></span>
             <details class="menu"><summary class="ic" aria-label="More cold call options">${icon('more')}</summary>
               <div class="menu-pop"><button class="mi" id="lvRound" data-keep>${icon('reset')}Start a new round</button></div></details>
           </div>
@@ -49,8 +51,8 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
           <div class="prog" id="lvProg"><span id="lvLeft"></span><div class="bar"><i id="lvBar"></i></div></div>
         </section>
 
-        <section class="card timer" data-rt="live" aria-label="Timer">
-          <div class="card-head"><h3>Timer</h3>
+        <section class="card timer" data-rt="live" data-fold="timer" aria-label="Timer">
+          <div class="card-head">${tg('timer', 'Timer', 'lvTimerSum')}
             <details class="menu"><summary class="menu-tx"><span id="lvModeTx">Countdown</span>${icon('chev')}</summary>
               <div class="menu-pop">
                 <button class="mi" data-mode="down" role="menuitemradio">${icon('timer')}Countdown${icon('check', 'tick')}</button>
@@ -73,11 +75,19 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
           <label class="peek-now"><input type="checkbox" class="ck" id="lvPeekCk"><span id="lvPeekTx"></span></label>
           <p class="peek-next" id="lvPeekNext"></p>
         </section>
+
+        <section class="card notes" data-rt="live" data-fold="notes" id="lvNotes" aria-label="Notes">
+          <div class="card-head">${tg('notes', 'Notes', 'lvNotesSum')}${openPlanner ? `<button class="btn ghost small" id="lvOpenPlanner">${icon('calendar')}Planner</button>` : ''}</div>
+          <p class="hint" id="lvNotesFor"></p>
+          <textarea id="lvNote" rows="4" placeholder="Plans and reminders for this class…" aria-label="Notes for this class"></textarea>
+          <label class="note-done"><input type="checkbox" class="ck" id="lvNoteDone"><span>Done for this class</span></label>
+          <p class="note-last" id="lvNoteLast" hidden></p>
+        </section>
       </div>
 
       <div class="dash-col">
-        <section class="card screen" data-rt="screen" aria-label="On the projector">
-          <div class="card-head"><h3>On the projector</h3><button class="btn small" id="lvBlack"></button></div>
+        <section class="card screen" data-rt="screen" data-fold="screen" aria-label="On the projector">
+          <div class="card-head">${tg('screen', 'On the projector', 'lvScreenSum')}<button class="btn small" id="lvBlack"></button></div>
           <ul class="els">
             <li class="el" data-el="chart"><div class="el-row"><span class="el-ico">${icon('grid')}</span><div class="el-tx"><b>Seating chart</b><span id="lvChartSub"></span></div><label class="sw"><input type="checkbox" data-show="chart" aria-label="Show the seating chart"></label></div></li>
             <li class="el" data-el="banner"><div class="el-row"><span class="el-ico">${icon('banner')}</span><button class="el-tx" data-open="banner" aria-expanded="false" aria-controls="lvBody-banner"><b>Banner ${icon('chev')}</b><span id="lvBannerSub"></span></button><label class="sw"><input type="checkbox" data-show="banner" aria-label="Show the banner"></label></div>
@@ -117,6 +127,7 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
   const cid = () => A.liveClassId();
   const focused = n => document.activeElement === n;
   const sortedClasses = () => Object.entries(S.classes).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || ''));
+  let noteAt = null; // [classId, date] the Notes card is editing
   let flash = 0, rt = 0, dragging = false, customOpen = false, focusNext = null;
   const say = msg => { const w = $('#lvWho'); w.textContent = msg; w.className = 'who msg'; flash = Date.now(); clearTimeout(say.t); say.t = setTimeout(render, 2600); };
 
@@ -221,7 +232,7 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
 
     // on the projector
     const w = live.widgets || {};
-    const b = cls?.banner || {}; const ag = cls?.agenda || {};
+    const b = cls?.banner || {}; const ag = cls ? agendaFor(cls) : {};
     const items = ag.items || [];
     const shown = { chart: w.chart !== false, banner: w.banner !== false && !!b.on, agenda: w.agenda !== false && ag.on !== false, timer: w.timer !== false };
     root.querySelectorAll('[data-show]').forEach(i => {
@@ -262,6 +273,35 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
     $('#lvAllHere').hidden = !abs.length;
     $('#lvAttBox').classList.toggle('open', !remote && open.att);
     $('#lvAttHead').setAttribute('aria-expanded', !remote && open.att);
+
+    // notes for this class (same note as the Planner tab; teacher-only)
+    const ncid = cid();
+    noteAt = cls ? [ncid, noteDay(S.config, S.classes, ncid)] : null;
+    $('#lvNote').disabled = $('#lvNoteDone').disabled = !cls;
+    let noteTx = '';
+    if (noteAt) {
+      const [, ds] = noteAt, note = planOf(cls, ds);
+      noteTx = note.text;
+      const when = ds === todayStr() ? 'Today' : `Next class, ${fromDs(ds).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}`;
+      $('#lvNotesFor').textContent = `${when} · ${cls.name || 'this class'} · only you see these`;
+      if (!focused($('#lvNote'))) $('#lvNote').value = note.text;
+      $('#lvNoteDone').checked = note.done;
+      const last = lastNote(cls, ds);
+      $('#lvNoteLast').hidden = !last;
+      if (last) $('#lvNoteLast').innerHTML = `<b>Last time, ${esc(fromDs(last.ds).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}:</b> ${esc(last.text.trim().replace(/\s*\n\s*/g, ' · '))}`;
+    } else { $('#lvNotesFor').textContent = 'No class yet'; $('#lvNote').value = ''; $('#lvNoteLast').hidden = true; }
+
+    // folded cards show a one-line summary
+    const firstLine = t => (t || '').trim().split('\n')[0];
+    $('#lvCallSum').textContent = !cls ? '' : rolling ? 'Rolling…' : spot ? who.textContent : total ? `${left} of ${total} left` : '';
+    const showing = [shown.chart && 'Seating chart', shown.banner && 'Banner', shown.agenda && 'Agenda', shown.timer && 'Timer'].filter(Boolean);
+    $('#lvScreenSum').textContent = black ? 'Blank' : showing.join(', ') || 'Nothing showing';
+    $('#lvNotesSum').textContent = firstLine(noteTx) || 'Nothing written';
+    root.querySelectorAll('[data-fold]').forEach(sec => {
+      const k = sec.dataset.fold;
+      sec.classList.toggle('folded', !open[k]);
+      sec.querySelector('[data-fold-tg]').setAttribute('aria-expanded', !!open[k]);
+    });
   }
 
   function renderAgenda(items) {
@@ -302,12 +342,12 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
     if ($('#lvTGo').dataset.h !== goHTML) { $('#lvTGo').innerHTML = goHTML; $('#lvTGo').dataset.h = goHTML; }
     $('#lvTMinus').hidden = $('#lvTPlus').hidden = up || !t.running || doneNow;
     $('#lvTReset').hidden = pristine;
-    $('#lvTimerSub').textContent = doneNow ? "Time's up" : t.running ? `Running · ${val}` : up ? (pristine ? 'Stopwatch' : `Stopwatch · paused at ${val}`) : pristine ? `${fmtDur(t.dur)} countdown` : `Paused at ${val}`;
+    $('#lvTimerSum').textContent = $('#lvTimerSub').textContent = doneNow ? "Time's up" : t.running ? `Running · ${val}` : up ? (pristine ? 'Stopwatch' : `Stopwatch · paused at ${val}`) : pristine ? `${fmtDur(t.dur)} countdown` : `Paused at ${val}`;
   }
 
   // ---------- events ----------
   const editClass = fn => { const id = cid(); if (id) patchClass(id, fn); };
-  const ag = fn => editClass(c => { c.agenda = c.agenda || { title: '', items: [], on: true }; c.agenda.items = c.agenda.items || []; fn(c.agenda); });
+  const ag = fn => editClass(c => editAgenda(c, todayStr(), fn));
   const setTab = k => {
     dash.dataset.tab = k;
     root.querySelectorAll('[data-rtab]').forEach(b => b.setAttribute('aria-selected', b.dataset.rtab === k));
@@ -358,7 +398,7 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
     if (k === 'chart' || k === 'timer') { A.setWidget(k, on); return; }
     editClass(c => {
       if (k === 'banner') c.banner = { ...(c.banner || {}), on };
-      else { c.agenda = c.agenda || { title: 'Today', items: [] }; c.agenda.on = on; }
+      else c.agenda = { ...agendaFor(c), on };
     });
     if (on && S.live.widgets?.[k] === false) A.setWidget(k, true); // older setups had a second switch for these
   }));
@@ -448,6 +488,18 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
   });
   $('#lvAtt').addEventListener('click', e => { const b = e.target.closest('[data-sid]'); if (b) A.toggleAbsent(cid(), b.dataset.sid); });
   $('#lvAllHere').addEventListener('click', () => editClass(c => { c.absent = null; }));
+
+  // folding cards (remembered on this device)
+  root.querySelectorAll('[data-fold-tg]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.foldTg; open[k] = !open[k]; saveOpen(); render(); }));
+
+  // notes
+  if (openPlanner) {
+    $('#lvDateBtn').addEventListener('click', () => openPlanner());
+    $('#lvOpenPlanner').addEventListener('click', () => noteAt ? openPlanner(...noteAt) : openPlanner());
+  }
+  $('#lvNote').addEventListener('input', e => { if (noteAt) savePlanSoon(...noteAt, e.target.value); });
+  $('#lvNote').addEventListener('change', e => { if (noteAt) savePlanNow(...noteAt, e.target.value); });
+  $('#lvNoteDone').addEventListener('change', e => { if (noteAt) savePlan(...noteAt, { done: e.target.checked }); });
 
   onChange(render);
   setInterval(tick, 250);
