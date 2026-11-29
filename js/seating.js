@@ -5,7 +5,7 @@ import { roomItemsHTML, KINDS } from './roomview.js';
 import { roomOf } from './actions.js';
 import { seatingPdf } from './pdf.js';
 import { getDownloads } from './store.js';
-import { icon, confirmTap, closeMenu } from './ui.js';
+import { icon, confirmTap, closeMenu, foldCard, foldOpen } from './ui.js';
 
 const ADD = {
   desk: { w: 9.6, h: 10, label: '' },
@@ -19,7 +19,7 @@ const ADD = {
 };
 
 export function mountSeating(root, ctx) {
-  const ui = { mode: 'seats', sel: null, selStudent: null, snap: true, msg: '', open: {} };
+  const ui = { mode: 'seats', sel: null, selStudent: null, snap: true, msg: '' };
   root.innerHTML = `
   <div class="sb">
     <div class="sb-bar">
@@ -128,12 +128,11 @@ export function mountSeating(root, ctx) {
     if (ui.mode === 'layout') {
       const it = (r.items || []).find(i => i.id === ui.sel);
       side.innerHTML = `
-        <div class="card"><h3>Room</h3>
+        ${foldCard({ key: 'sb-room', title: 'Room', sum: esc(r.name || 'Room'), body: `
           <div class="fld"><label for="sbRName">Name</label><input id="sbRName" value="${esc(r.name || '')}"></div>
           <div class="fld"><label for="sbRH">Room depth</label><input id="sbRH" type="range" min="36" max="110" step="1" value="${r.h || 62}"></div>
-          <p class="muted small">Used by ${Object.values(S.classes).filter(x => x.roomId === roomId()).map(x => esc(x.name)).join(', ') || 'no classes'}. Seats are saved per class, so each class can sit differently in the same room.</p>
-        </div>
-        <div class="card"><h3>Add to the room</h3><div class="chips">${Object.entries(KINDS).map(([k, v]) => `<button class="chipbtn" data-add="${k}">${esc(v)}</button>`).join('')}<button class="chipbtn" data-add="row3">Desk group of 3</button></div></div>
+          <p class="muted small">Used by ${Object.values(S.classes).filter(x => x.roomId === roomId()).map(x => esc(x.name)).join(', ') || 'no classes'}. Seats are saved per class, so each class can sit differently in the same room.</p>` })}
+        ${foldCard({ key: 'sb-add', title: 'Add to the room', sum: 'Desks, board, door and more', body: `<div class="chips">${Object.entries(KINDS).map(([k, v]) => `<button class="chipbtn" data-add="${k}">${esc(v)}</button>`).join('')}<button class="chipbtn" data-add="row3">Desk group of 3</button></div>` })}
         ${it ? `<div class="card"><h3>${esc(KINDS[it.kind] || 'Item')}${it.kind === 'desk' ? ' ' + esc(it.label || '') : ''}</h3>
           <div class="fld"><label for="sbILabel">${it.kind === 'desk' ? 'Desk number' : 'Label'}</label><input id="sbILabel" value="${esc(it.label || '')}"></div>
           <div class="grid2"><div class="fld"><label for="sbIW">Width</label><input id="sbIW" type="number" step="0.5" min="1" value="${it.w}"></div><div class="fld"><label for="sbIH">Depth</label><input id="sbIH" type="number" step="0.5" min="1" value="${it.h}"></div></div>
@@ -163,7 +162,7 @@ export function mountSeating(root, ctx) {
         <div class="chips unseated" id="sbUnseated">${unseated.map(s => `<button class="stu${ui.selStudent === s.id ? ' sel' : ''}" data-sid="${esc(s.id)}">${esc(shortName(s))}</button>`).join('') || '<span class="muted small">Everyone has a seat.</span>'}</div>
         <p class="muted small">Drag a name onto a desk, or tap a name then tap a desk. Drag one desk onto another to swap.</p>
       </div>
-      <details class="card fold" data-fold="rules"${ui.open.rules ? ' open' : ''}><summary><h3>Shuffle rules</h3><span class="fold-sum">${plural(pairs.length, 'pair')} apart · ${front.length} front row</span>${icon('chev')}</summary><div class="fold-body">
+      <details class="card fold" data-fold-key="sb-rules"${foldOpen('sb-rules', false) ? ' open' : ''}><summary><h3>Shuffle rules</h3><span class="fold-sum">${plural(pairs.length, 'pair')} apart · ${front.length} front row</span>${icon('chev')}</summary><div class="fold-body">
         <p class="muted small">Smart shuffle keeps ${plural(nLocked, 'locked seat')}, seats front-row students near the board, and keeps these pairs apart.</p>
         <div class="fld"><label for="sbSpread">Keep pairs apart by</label><select id="sbSpread">
           <option value="1.6" ${spread == 1.6 ? 'selected' : ''}>Not side by side</option>
@@ -175,7 +174,7 @@ export function mountSeating(root, ctx) {
         <h4>Front-row priority</h4>
         <div class="chips">${front.map(s => `<button class="stu on" data-front="${esc(s.id)}" title="Remove">${esc(shortName(s))} ✕</button>`).join('')}<select id="sbFront" aria-label="Add front-row student"><option value="">Add…</option>${opts}</select></div>
       </div></details>
-      <details class="card fold" data-fold="saved"${ui.open.saved ? ' open' : ''}><summary><h3>Saved arrangements</h3><span class="fold-sum">${(c.arrangements || []).length || 'None'}</span>${icon('chev')}</summary><div class="fold-body">
+      <details class="card fold" data-fold-key="sb-saved"${foldOpen('sb-saved', false) ? ' open' : ''}><summary><h3>Saved arrangements</h3><span class="fold-sum">${(c.arrangements || []).length || 'None'}</span>${icon('chev')}</summary><div class="fold-body">
         <ul class="arr">${(c.arrangements || []).map(a => `<li><span>${esc(a.name)}</span><span class="muted small">${new Date(a.at).toLocaleDateString()}</span><button class="btn small" data-load="${esc(a.id)}">Use</button><button class="ic" data-delarr="${esc(a.id)}" aria-label="Delete">✕</button></li>`).join('') || '<li class="muted small">Save this seating to come back to it later.</li>'}</ul>
         <form class="pairadd" id="sbSave"><input id="sbSaveName" placeholder="Name, e.g. Test day" aria-label="Arrangement name"><button class="btn small" type="submit">${icon('bookmark')}Save current seats</button></form>
       </div></details>`;
@@ -373,8 +372,6 @@ export function mountSeating(root, ctx) {
     if (t.dataset.delarr) { const id = t.dataset.delarr; patchClass(cid(), c => { c.arrangements = (c.arrangements || []).filter(x => x.id !== id); }); return; }
     if (t.closest('#sbUnseated')) return; // handled by pointer code
   });
-  // remember which fold cards are open, since the side panel is redrawn on every change
-  side.addEventListener('toggle', e => { const f = e.target.dataset?.fold; if (f) ui.open[f] = e.target.open; }, true);
   side.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'sbRName') patchRoom(roomId(), r => { r.name = t.value; });

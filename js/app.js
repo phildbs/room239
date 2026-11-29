@@ -9,7 +9,7 @@ import { mountRoster } from './roster.js';
 import { mountSchedule } from './schedule.js';
 import { mountSettings } from './settings.js';
 import { liveClassId, keyAction, runKeyAction } from './actions.js';
-import { icon, initMenus, flashLabel, applyAppearance, LOGO } from './ui.js';
+import { icon, initMenus, initFolds, flashLabel, applyAppearance, LOGO } from './ui.js';
 
 // The artifact's own address, so links open the other views in a new window.
 const ARTIFACT_URL = 'https://claude.ai/artifact/VaTEoikMqqGo9uvxqefuD2';
@@ -231,6 +231,7 @@ function loginGate() {
 onChange(loginGate);
 
 initMenus();
+initFolds();
 route();
 boot();
 

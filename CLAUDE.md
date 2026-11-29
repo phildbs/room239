@@ -20,7 +20,7 @@ Three views, chosen by URL hash (`js/app.js` router):
 | File | Role |
 |---|---|
 | `js/app.js` | Router, workspace shell (one top bar: brand, tabs, sync status, "Open projector" split button with link menu), remote mount, onboarding, sign-in |
-| `js/ui.js` | Shared UI helpers: `icon(name)` inline SVG set, `initMenus()` for `<details class="menu">` pop-ups, `confirmTap()` for two-tap destructive buttons, `flashLabel()`, `LOGO` (the room-from-above mark; `index.html` has the same drawing as the tab icon, so change both) |
+| `js/ui.js` | Shared UI helpers: `icon(name)` inline SVG set, `initMenus()` for `<details class="menu">` pop-ups, `confirmTap()` for two-tap destructive buttons, `flashLabel()`, `foldCard()` / `foldOpen()` / `initFolds()` for folding cards, `LOGO` (the room-from-above mark; `index.html` has the same drawing as the tab icon, so change both) |
 | `js/live.js` | Live dashboard and phone remote (same DOM; `remote: true` adds `.is-remote` and bottom tabs via `data-rt` / `data-tab`) |
 | `js/actions.js` | Shared actions: cold call, pass, timer, blank, widgets, live class |
 | `js/projector.js` | Student screen |
@@ -40,6 +40,7 @@ Three views, chosen by URL hash (`js/app.js` router):
 - Workspace light/dark is Settings → This device → Appearance (Automatic, Light, Dark). It is saved per device in localStorage (`room239-appearance`), not in Firebase, and sets `data-theme` on `<html>` via `applyAppearance()` in `js/ui.js`. It never applies to the projector, which has its own look.
 - Pass, +1 and Done appear only once a student has been called. Timer ±1 buttons appear only while it runs.
 - Destructive actions take two taps (`confirmTap`) and live in ⋯ menus.
+- Folding cards: less-used cards fold up, with a one-line summary shown only while folded. Build them with `foldCard()` (or `<details class="card fold" data-fold-key="…">` plus `foldOpen(key, default)` when the markup is inline). Each device remembers what's folded (localStorage `room239-folds`, saved by `initFolds()`). Settings cards start folded. On Schedule, Block rotation and Special days fold. On Seating, Room, Add to the room, Shuffle rules and Saved arrangements fold. The Live tab and Roster stay unfolded on purpose, so nothing needed mid-class is hidden. Keep buttons and menus out of a `<summary>` (a click there toggles the card), and keep each summary short and up to date in `render()`.
 - Roll animation is one setting: Instant (rollLen 0), Quick (2), Standard (3.5, near miss) or Dramatic (5.5, near miss). `actions.coldCall` uses `rollLen ?? 3.5`, so 0 means instant.
 
 ## Status (last updated 2026-11-29)
@@ -47,6 +48,7 @@ Redesign is done on every tab: shared visual system, Live tab, phone remote, Set
 - Settings has an Appearance choice (Automatic / Light / Dark) for the workspace and phone remote.
 - New logo (classroom from above), also the browser tab icon.
 - The save label now follows every change (Saving… / All changes saved / offline / didn't save) and shows on phones too. Server retries after a dropped connection now wait about a second instead of looping.
+- Less-used cards fold up with a summary line (Settings, Schedule, Seating side panel), remembered per device.
 - `sw.js`: a normal refresh always loads the newest version after an update (no more 10-minute wait or half-updated blank pages), and the app opens without internet.
 - Seating: Clear unlocked seats and the room actions (new, duplicate, delete) are in ⋯ menus with two-tap confirms. "Shuffle rules" and "Saved arrangements" are `details.fold` cards (open state kept in `ui.open`, since the side panel redraws on every change; fold contents go in `.fold-body` because `<details>` children don't get the card's grid gap). The canvas is a card with a legend under it (seats mode only).
 - Schedule: bell times are read-only with an Edit button (`editingBells`), "Right now" points to the Live picker instead of a second auto switch, 5 upcoming days, "Remove the calendar" is in a ⋯ menu. The 30 s refresh skips the rotation card while its menu is open, so close the menu (`closeMenu`) before an action that should redraw it.

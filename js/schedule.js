@@ -2,7 +2,7 @@
 // schedule is still available for schools without a rotation.
 import { S, onChange, patchConfig } from './store.js';
 import { esc, uid, detectPeriod, fmtClock, todayStr, blockOf } from './util.js';
-import { icon, confirmTap, closeMenu } from './ui.js';
+import { icon, confirmTap, closeMenu, foldCard, foldOpen } from './ui.js';
 import { CALENDAR_2026_27 } from './calendar.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -13,8 +13,8 @@ export function mountSchedule(root) {
   <div class="sc-wrap">
     <section class="card sc-now"><h3>Right now</h3><p id="scNow" class="big-line"></p>
       <p class="muted small" id="scAutoNote"></p></section>
-    <section class="card" id="scRot"></section>
-    <section class="card"><h3>Special days</h3>
+    ${foldCard({ key: 'sc-rotation', title: 'Block rotation', id: 'scRot' })}
+    <details class="card fold" data-fold-key="sc-special"${foldOpen('sc-special', true) ? ' open' : ''}><summary><h3>Special days</h3><span class="fold-sum" id="scExSum"></span>${icon('chev')}</summary><div class="fold-body">
       <p class="muted small">Snow days, delays, testing. A "No school" day here overrides the calendar for that date.</p>
       <ul class="sc-ex" id="scEx"></ul>
       <form class="sc-exadd" id="scExAdd">
@@ -23,7 +23,7 @@ export function mountSchedule(root) {
         <input id="scExNote" placeholder="Note, e.g. Snow day" aria-label="Note">
         <button class="btn small" type="submit">Add day</button>
       </form>
-    </section>
+    </div></details>
     <details class="card sc-fixed" id="scFixedWrap"><summary>Fixed weekly bell schedule (only if you don't use the block rotation)</summary><div id="scFixed"></div></details>
   </div>`;
   const $ = s => root.querySelector(s);
@@ -55,14 +55,13 @@ export function mountSchedule(root) {
 
   function rotationHTML() {
     const rot = cfg().rotation;
-    if (!rot?.days) return `<h3>Block rotation</h3>
-      <p>Load the 2026–27 block calendar so the app knows which blocks meet each day, and in what order.</p>
+    if (!rot?.days) return `<p>Load the 2026–27 block calendar so the app knows which blocks meet each day, and in what order.</p>
       <div><button class="btn go" id="scLoad">Load the 2026–27 block calendar</button></div>`;
     const total = Object.keys(rot.days).length;
     const today = todayStr();
     const upcoming = Object.keys(rot.days).filter(d => d >= today).sort().slice(0, 5);
     const mine = myBlocks();
-    return `<div class="card-head"><div><h3>Block rotation</h3><span class="muted small">${esc(rot.name || 'Calendar')} · ${total} school days</span></div>
+    return `<div class="card-head"><span class="muted small">${esc(rot.name || 'Calendar')} · ${total} school days</span>
         <details class="menu"><summary class="btn small icon quiet" aria-label="More calendar options">${icon('more')}</summary>
           <div class="menu-pop"><button class="mi danger" id="scUnload" data-keep>${icon('trash')}Remove the calendar</button></div></details></div>
       ${bellsHTML(rot.slots || [], rot.halfSlots || [])}
@@ -80,7 +79,9 @@ export function mountSchedule(root) {
       : p.kind === 'rotation' ? `Today's order: ${p.periods.map(x => x.block).join(' ')}.` : 'School day is over.';
     $('#scAutoNote').textContent = S.live.auto ? 'The projector follows this schedule. Change that from the class picker on the Live tab.' : 'The projector stays on the class you pick. To follow the bell schedule, choose it in the class picker on the Live tab.';
     if (root.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox]),select')) return;
-    if (!$('#scRot details.menu[open]')) $('#scRot').innerHTML = rotationHTML();
+    if (!$('#scRot details.menu[open]')) $('#scRot > .fold-body').innerHTML = rotationHTML();
+    const rot = cfg().rotation, next = rot?.days && Object.keys(rot.days).filter(d => d >= todayStr()).sort()[0];
+    $('#scRot .fold-sum').textContent = !rot?.days ? 'Not loaded' : next ? `${fmtDate(next)}: ${rot.days[next].split('').map(L => L === 'H' ? 'HR' : L).join(' ')}` : 'No more school days';
     $('#scFixedWrap').hidden = !!cfg().rotation?.days && !(cfg().schedules || []).some(s => s.periods?.length);
     $('#scFixed').innerHTML = `<div class="card-head"><span></span><button class="btn small" id="scAddSched">Add a schedule</button></div>` +
       (cfg().schedules || []).map(s => `<div class="sc-sched" data-sch="${esc(s.id)}">
@@ -94,6 +95,8 @@ export function mountSchedule(root) {
     const today = todayStr();
     $('#scEx').innerHTML = ex.map(e => `<li class="${e.date < today ? 'past' : ''}"><b>${esc(fmtDate(e.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))}</b><span>${esc(e.scheduleId === 'none' ? 'No school' : (cfg().schedules.find(s => s.id === e.scheduleId)?.name || 'Regular'))}</span><span class="muted">${esc(e.note || '')}</span><button class="ic danger" data-delex="${esc(e.date)}" aria-label="Remove">✕</button></li>`).join('') || '<li class="muted small">None yet.</li>';
     $('#scExSched').innerHTML = schedOpts('none');
+    const soon = ex.filter(e => e.date >= today).length;
+    $('#scExSum').textContent = soon ? `${soon} coming up` : 'None coming up';
   }
 
   root.addEventListener('click', e => {
