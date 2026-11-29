@@ -7,6 +7,7 @@ import { mountLive } from './live.js';
 import { mountSeating } from './seating.js';
 import { mountRoster } from './roster.js';
 import { mountSchedule } from './schedule.js';
+import { mountPlanner } from './planner.js';
 import { mountSettings } from './settings.js';
 import { liveClassId, keyAction, runKeyAction } from './actions.js';
 import { icon, initMenus, initFolds, flashLabel, applyAppearance, LOGO } from './ui.js';
@@ -78,7 +79,7 @@ function mountRemote(root) {
 }
 
 function mountTeacher(root) {
-  const tabs = [['live', 'Live'], ['seating', 'Seating'], ['roster', 'Roster'], ['schedule', 'Schedule'], ['settings', 'Settings']];
+  const tabs = [['live', 'Live'], ['planner', 'Planner'], ['seating', 'Seating'], ['roster', 'Roster'], ['schedule', 'Schedule'], ['settings', 'Settings']];
   let tab = 'live';
   try { tab = localStorage.getItem('room239-tab') || 'live'; } catch (e) {}
   let editId = null;
@@ -119,7 +120,8 @@ function mountTeacher(root) {
 
   const panes = {};
   const mounts = {
-    live: el => mountLive(el),
+    live: el => mountLive(el, { openPlanner: () => { show('planner'); panes.planner?.show?.(); } }),
+    planner: el => mountPlanner(el, ctx),
     seating: el => mountSeating(el, ctx),
     roster: el => mountRoster(el, ctx),
     schedule: el => mountSchedule(el, ctx),

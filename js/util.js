@@ -324,3 +324,21 @@ export function timerValue(t, now = Date.now()) {
   if (t.mode === 'up') return (t.base || 0) + (t.running ? now - t.startedAt : 0);
   return t.running ? t.endsAt - now : (t.remaining ?? t.dur);
 }
+
+// ---------- planner: teacher notes per class per day (class.plans[YYYY-MM-DD] = { text, done }) ----------
+// Teacher-only. Never show these on the projector.
+export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+export const fromDs = ds => new Date(ds + 'T12:00');
+export function mondayOf(d = new Date()) { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+export const planOf = (cls, ds) => cls?.plans?.[ds] || { text: '', done: false };
+export const meetsOn = (config, classes, cid, date) => dayPlan(config, date, classes).periods.some(p => p.classId === cid);
+// The day a class's notes are about: today if it meets today, else its next meeting (within ~2 months), else today.
+export function noteDay(config, classes, cid, date = new Date()) {
+  for (let i = 0; i < 60; i++) { const d = addDays(date, i); if (meetsOn(config, classes, cid, d)) return todayStr(d); }
+  return todayStr(date);
+}
+// The most recent earlier day that has something written for this class.
+export function lastNote(cls, beforeDs) {
+  const ds = Object.keys(cls?.plans || {}).filter(d => d < beforeDs && (cls.plans[d].text || '').trim()).sort().pop();
+  return ds ? { ds, ...cls.plans[ds] } : null;
+}
