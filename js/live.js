@@ -1,7 +1,7 @@
 // Live controls: the teacher dashboard ("Live" tab) and the phone remote (#remote).
 // One switch per thing on the projector, sitting next to that thing's content.
 import { S, onChange, patchClass } from './store.js';
-import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf, toMin, keyName } from './util.js';
+import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf, toMin, keyName, classColor } from './util.js';
 import * as A from './actions.js';
 import { icon, confirmTap, flashLabel } from './ui.js';
 
@@ -20,7 +20,7 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
       <div class="ctx-when"><h2 id="lvDate"></h2><p id="lvNow"></p></div>
       <div class="ctx-proj">
         <details class="menu" id="lvPick">
-          <summary class="btn pick" aria-label="Class on the projector">${icon('monitor')}<span class="nm" id="lvPickName"></span>${icon('chev')}</summary>
+          <summary class="btn pick" aria-label="Class on the projector">${icon('monitor')}<i class="cdot" id="lvPickDot"></i><span class="nm" id="lvPickName"></span>${icon('chev')}</summary>
           <div class="menu-pop" id="lvPickPop"></div>
         </details>
         <span class="pick-sub" id="lvPickSub"></span>
@@ -152,13 +152,14 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
     // class picker
     const auto = !!S.live.auto;
     $('#lvPickName').textContent = cls?.name || 'No classes yet';
+    $('#lvPickDot').style.setProperty('--c', classColor(cls) || 'transparent');
     const sub = $('#lvPickSub');
     sub.dataset.auto = auto;
     sub.textContent = remote ? (auto ? 'On the projector · follows the schedule' : 'On the projector · picked by hand') : (auto ? 'Follows the bell schedule' : 'Picked by hand');
     const pop = $('#lvPickPop');
     const items = `<div class="mlabel">Show on the projector</div>
       <button class="mi" data-pick="auto" role="menuitemradio" aria-checked="${auto}">${icon('calendar')}<span class="mtx">Follow the bell schedule<small>Changes class when the period changes</small></span>${icon('check', 'tick')}</button>
-      <div class="msep"></div>` + sortedClasses().map(([id, c]) => `<button class="mi" data-pick="${esc(id)}" role="menuitemradio" aria-checked="${!auto && id === cid()}">${esc(c.name || 'Class')}${icon('check', 'tick')}</button>`).join('');
+      <div class="msep"></div>` + sortedClasses().map(([id, c]) => `<button class="mi" data-pick="${esc(id)}" role="menuitemradio" aria-checked="${!auto && id === cid()}"><i class="cdot" style="--c:${classColor(c) || 'transparent'}"></i>${esc(c.name || 'Class')}${icon('check', 'tick')}</button>`).join('');
     if (pop.dataset.h !== items) { pop.innerHTML = items; pop.dataset.h = items; }
     if (status) { const s = $('#lvSync'); status(s); s.hidden = false; }
   }

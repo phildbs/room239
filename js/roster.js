@@ -1,6 +1,6 @@
 // Classes and rosters.
 import { S, onChange, patchClass, setClass } from './store.js';
-import { esc, uid, parseRoster, room239, blockOf } from './util.js';
+import { esc, uid, parseRoster, room239, blockOf, classColor, CLASS_COLORS } from './util.js';
 import { setRoom } from './store.js';
 import { icon, confirmTap } from './ui.js';
 
@@ -17,6 +17,10 @@ export function mountRoster(root, ctx) {
         <input id="rsName" class="title-in" aria-label="Class name">
         <span class="muted small" id="rsCount"></span>
         <label class="inl">Block <select id="rsBlock"><option value="">None</option>${'ABCDEFG'.split('').map(L => `<option value="${L}">${L}</option>`).join('')}</select></label>
+        <details class="menu" id="rsColorMenu"><summary class="btn small" aria-label="Class colour" title="Class colour"><i class="cdot" id="rsColorDot"></i>Colour</summary>
+          <div class="menu-pop"><div class="mlabel">Class colour</div><div class="swatches" id="rsSwatches">${CLASS_COLORS.map(([v, n]) => `<button class="mi sw-c" data-color="${v}" style="--c:${v}" aria-label="${n}" title="${n}"></button>`).join('')}</div>
+            <div class="msep"></div><button class="mi" data-color="">${icon('x')}No colour</button>
+            <p class="hint">Shows as a stripe on the projector and next to the class name here.</p></div></details>
         <details class="menu"><summary class="btn small icon" aria-label="More class options">${icon('more')}</summary>
           <div class="menu-pop">
             <button class="mi" id="rsResetTally" data-keep>${icon('reset')}Reset participation counts</button>
@@ -46,7 +50,7 @@ export function mountRoster(root, ctx) {
 
   function render() {
     const entries = Object.entries(S.classes).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || ''));
-    $('#rsClasses').innerHTML = entries.map(([id, c]) => `<li><button class="clsb${id === cid() ? ' on' : ''}" data-cls="${esc(id)}"><b>${esc(c.name || 'Class')}</b><span class="muted small">${(c.students || []).length} students</span></button></li>`).join('') || '<li class="muted small">No classes yet.</li>';
+    $('#rsClasses').innerHTML = entries.map(([id, c]) => `<li><button class="clsb${id === cid() ? ' on' : ''}" data-cls="${esc(id)}"><b><i class="cdot" style="--c:${classColor(c) || 'transparent'}"></i>${esc(c.name || 'Class')}</b><span class="muted small">${(c.students || []).length} students</span></button></li>`).join('') || '<li class="muted small">No classes yet.</li>';
     const c = S.classes[cid()];
     root.querySelector('.rs-main').hidden = !c;
     if (!c) return;
@@ -54,6 +58,9 @@ export function mountRoster(root, ctx) {
     $('#rsCount').textContent = `${n} student${n === 1 ? '' : 's'}`;
     if (document.activeElement !== $('#rsName')) $('#rsName').value = c.name || '';
     $('#rsBlock').value = blockOf(c);
+    const col = classColor(c);
+    $('#rsColorDot').style.setProperty('--c', col || 'transparent');
+    root.querySelectorAll('#rsColorMenu [data-color]').forEach(b => b.setAttribute('aria-pressed', b.dataset.color === col));
     const tb = $('#rsTable tbody');
     if (tb.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     const studs = [...(c.students || [])].sort((a, b) => (a.last || '').localeCompare(b.last || '') || (a.first || '').localeCompare(b.first || ''));
@@ -114,6 +121,7 @@ export function mountRoster(root, ctx) {
   });
   $('#rsName').addEventListener('change', e => patchClass(cid(), c => { c.name = e.target.value.trim() || c.name; }));
   $('#rsBlock').addEventListener('change', e => patchClass(cid(), c => { c.block = e.target.value; }));
+  $('#rsColorMenu').addEventListener('click', e => { const b = e.target.closest('[data-color]'); if (b) patchClass(cid(), c => { c.color = b.dataset.color; }); });
   $('#rsClasses').addEventListener('click', e => { const b = e.target.closest('[data-cls]'); if (b) ctx.setClassId(b.dataset.cls); });
   $('#rsAddClass').addEventListener('submit', e => {
     e.preventDefault(); const name = $('#rsNewClass').value.trim(); if (!name) return;

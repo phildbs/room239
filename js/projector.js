@@ -1,6 +1,6 @@
 // Student-facing projector view. Shows only display names — never full rosters, tallies or flags.
 import { S, onChange, patchClass } from './store.js';
-import { esc, mdInline, displayNames, detectPeriod, fmtClock, fmtDur, serpentine, center, todayStr } from './util.js';
+import { esc, mdInline, displayNames, detectPeriod, fmtClock, fmtDur, serpentine, center, todayStr, classColor } from './util.js';
 import { liveClassId, roomOf, absentToday, leftThisRound, settings, keyAction, runKeyAction, clearSpot } from './actions.js';
 import { roomItemsHTML, nameSize } from './roomview.js';
 
@@ -68,6 +68,9 @@ export function mountProjector(root) {
     }
     el('pjMsg').hidden = true; el('pjMain').hidden = false;
     el('pjClass').textContent = cls.name || 'Class';
+    const col = classColor(cls);
+    el('pj').classList.toggle('has-blk', !!col);
+    if (col) el('pj').style.setProperty('--blk', col);
 
     // banner
     const b = cls.banner || {};

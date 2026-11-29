@@ -98,6 +98,13 @@ export function scheduleFor(config, date = new Date()) {
 
 // Which class a block letter belongs to: a class's own "block" setting, or the letter its name starts with ("A Block…").
 export const blockOf = c => String(c?.block || (/^\s*([A-G])(\s|$|\b)/i.exec(c?.name || '') || [])[1] || '').toUpperCase();
+// Class colours. Each class can pick one (c.color); '' means none. Without a pick, the block letter decides.
+export const CLASS_COLORS = [
+  ['#2b9aa8', 'Teal'], ['#c9dc2c', 'Lime'], ['#f2c230', 'Yellow'], ['#f08a24', 'Orange'], ['#e0413a', 'Red'], ['#ec2f93', 'Pink'],
+  ['#9b4fa8', 'Purple'], ['#2f6fd6', 'Blue'], ['#22a34a', 'Green'], ['#6b4f3a', 'Brown'], ['#5b6470', 'Grey'], ['#16181b', 'Black'],
+];
+const BLOCK_COLOR = { A: '#2b9aa8', B: '#c9dc2c', C: '#2f6fd6', D: '#ec2f93', E: '#22a34a', F: '#f08a24', G: '#9b4fa8' };
+export const classColor = c => (c?.color !== undefined ? c.color : BLOCK_COLOR[blockOf(c)]) || '';
 export const classForBlock = (classes, L) => Object.keys(classes || {}).find(id => blockOf(classes[id]) === L) || '';
 
 // The plan for one day: block rotation (if a rotation calendar is loaded) or a fixed bell schedule.
