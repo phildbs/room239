@@ -1,6 +1,6 @@
 // Classes and rosters.
 import { S, onChange, patchClass, setClass } from './store.js';
-import { esc, uid, parseRoster, room239 } from './util.js';
+import { esc, uid, parseRoster, room239, blockOf } from './util.js';
 import { setRoom } from './store.js';
 
 export function mountRoster(root, ctx) {
@@ -13,7 +13,8 @@ export function mountRoster(root, ctx) {
     </section>
     <section class="card rs-main">
       <div class="lv-head"><h3 id="rsTitle">Roster</h3><span class="muted small" id="rsCount"></span></div>
-      <div class="fld inlrow"><label for="rsName">Class name</label><input id="rsName"></div>
+      <div class="grid2 rs-meta"><div class="fld"><label for="rsName">Class name</label><input id="rsName"></div>
+        <div class="fld"><label for="rsBlock">Block on the rotation</label><select id="rsBlock"><option value="">None</option>${'ABCDEFG'.split('').map(L => `<option value="${L}">${L} Block</option>`).join('')}</select></div></div>
       <div class="scroll"><table class="roster" id="rsTable">
         <thead><tr><th>First</th><th>Last</th><th>Goes by</th><th title="Never cold called">Skip cold call</th><th title="Seat near the board when shuffling">Front row</th><th>Participation</th><th></th></tr></thead>
         <tbody></tbody></table></div>
@@ -43,6 +44,7 @@ export function mountRoster(root, ctx) {
     $('#rsTitle').textContent = `${c.name || 'Class'} roster`;
     $('#rsCount').textContent = `${(c.students || []).length} students`;
     if (document.activeElement !== $('#rsName')) $('#rsName').value = c.name || '';
+    $('#rsBlock').value = blockOf(c);
     const tb = $('#rsTable tbody');
     if (tb.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type !== 'checkbox') return;
     const studs = [...(c.students || [])].sort((a, b) => (a.last || '').localeCompare(b.last || '') || (a.first || '').localeCompare(b.first || ''));
@@ -95,6 +97,7 @@ export function mountRoster(root, ctx) {
     $('#rsPaste').value = '';
   });
   $('#rsName').addEventListener('change', e => patchClass(cid(), c => { c.name = e.target.value.trim() || c.name; }));
+  $('#rsBlock').addEventListener('change', e => patchClass(cid(), c => { c.block = e.target.value; }));
   $('#rsClasses').addEventListener('click', e => { const b = e.target.closest('[data-cls]'); if (b) ctx.setClassId(b.dataset.cls); });
   $('#rsAddClass').addEventListener('submit', e => {
     e.preventDefault(); const name = $('#rsNewClass').value.trim(); if (!name) return;

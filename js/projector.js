@@ -133,7 +133,7 @@ export function mountProjector(root) {
 
   function clock() {
     el('pjClock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    const p = detectPeriod(S.config);
+    const p = detectPeriod(S.config, new Date(), S.classes);
     let t = '';
     if (p.exception && !p.schedule) t = p.exception.note || 'No school today';
     else if (p.now) t = `${p.now.name} · until ${fmtClock(p.now.end)}`;

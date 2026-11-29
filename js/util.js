@@ -91,22 +91,48 @@ export function scheduleFor(config, date = new Date()) {
   return { schedule: sid && sid !== 'none' ? scheds.find(s => s.id === sid) || null : null, exception: null };
 }
 
-export function detectPeriod(config, date = new Date()) {
-  const { schedule, exception } = scheduleFor(config, date);
-  const res = { schedule, exception, now: null, next: null };
-  if (!schedule) return res;
-  const m = date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
-  const ps = [...(schedule.periods || [])].sort((a, b) => toMin(a.start) - toMin(b.start));
-  res.now = ps.find(p => toMin(p.start) <= m && m < toMin(p.end)) || null;
-  res.next = ps.find(p => toMin(p.start) > m) || null;
-  return res;
+// Which class a block letter belongs to: a class's own "block" setting, or the letter its name starts with ("A Block…").
+export const blockOf = c => String(c?.block || (/^\s*([A-G])(\s|$|\b)/i.exec(c?.name || '') || [])[1] || '').toUpperCase();
+export const classForBlock = (classes, L) => Object.keys(classes || {}).find(id => blockOf(classes[id]) === L) || '';
+
+// The plan for one day: block rotation (if a rotation calendar is loaded) or a fixed bell schedule.
+export function dayPlan(config, date = new Date(), classes = {}) {
+  const ds = todayStr(date);
+  const exception = (config?.exceptions || []).find(e => e.date === ds) || null;
+  const rot = config?.rotation;
+  if (rot?.days) {
+    if (exception?.scheduleId === 'none') return { kind: 'off', label: exception.note || 'No school', exception, periods: [] };
+    const order = rot.days[ds];
+    if (!order) return { kind: 'off', label: rot.off?.[ds] || ([0, 6].includes(date.getDay()) ? 'Weekend' : 'No school'), exception, periods: [] };
+    const half = order.length < 6;
+    const slots = half && (rot.halfSlots || []).some(x => x?.start) ? rot.halfSlots : (rot.slots || []);
+    const periods = order.split('').map((L, i) => ({
+      id: 'p' + (i + 1), n: i + 1, block: L, name: L === 'H' ? 'Homeroom' : `Period ${i + 1} · ${L} Block`,
+      start: slots[i]?.start || '', end: slots[i]?.end || '', classId: L === 'H' ? '' : classForBlock(classes, L)
+    }));
+    return { kind: 'rotation', order, half, periods, exception };
+  }
+  const { schedule } = scheduleFor(config, date);
+  if (!schedule) return { kind: 'off', label: exception?.note || 'No school', exception, periods: [] };
+  return { kind: 'fixed', schedule, exception, periods: [...(schedule.periods || [])].sort((a, b) => toMin(a.start) - toMin(b.start)) };
 }
 
-// Which class should the projector show? Auto mode follows the bell schedule when a class period is on.
+export function detectPeriod(config, date = new Date(), classes = {}) {
+  const plan = dayPlan(config, date, classes);
+  const m = date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
+  const timed = plan.periods.filter(p => p.start && p.end);
+  return {
+    ...plan, schedule: plan.kind === 'off' ? null : (plan.schedule || true),
+    now: timed.find(p => toMin(p.start) <= m && m < toMin(p.end)) || null,
+    next: timed.find(p => toMin(p.start) > m) || null,
+  };
+}
+
+// Which class should the projector show? Auto mode follows the schedule when a class period is on.
 export function effectiveClassId(config, live, classes, date = new Date()) {
   const ids = Object.keys(classes || {});
   if (live?.auto) {
-    const { now } = detectPeriod(config, date);
+    const { now } = detectPeriod(config, date, classes);
     if (now?.classId && classes[now.classId]) return now.classId;
   }
   if (live?.classId && classes[live.classId]) return live.classId;

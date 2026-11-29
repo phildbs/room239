@@ -1,6 +1,7 @@
 // Router and teacher workspace shell. Views: #projector, #remote, #teacher (default).
 import { S, boot, onChange, setConfig, setRoom, setClass, patchConfig, signIn, resetPassword } from './store.js';
 import { esc, uid, defaultConfig, room239 } from './util.js';
+import { CALENDAR_2026_27 } from './calendar.js';
 import { mountProjector } from './projector.js';
 import { mountLive } from './live.js';
 import { mountSeating } from './seating.js';
@@ -114,10 +115,12 @@ function mountTeacher(root) {
       <div class="grid2"><div class="fld"><label for="obTeacher">Your name, as students know you</label><input id="obTeacher" placeholder="e.g. Mr. Smith"></div>
       <div class="fld"><label for="obClass">First class</label><input id="obClass" value="A Block · 10th Grade ELA"></div></div>
       <label class="sw"><input type="checkbox" id="obRoom" checked><span>Start with the Room 239 layout (three rows of desk groups, door and teacher's desk)</span></label>
+      <label class="sw"><input type="checkbox" id="obCal" checked><span>Use the 2026–27 A–G block rotation calendar</span></label>
       <button class="btn go big" id="obGo">Create my classroom</button>
     </div>`;
     ob.querySelector('#obGo').addEventListener('click', () => {
       const cfg = defaultConfig(); cfg.teacher = ob.querySelector('#obTeacher').value.trim();
+      if (ob.querySelector('#obCal').checked) cfg.rotation = { name: CALENDAR_2026_27.name, days: CALENDAR_2026_27.days, off: CALENDAR_2026_27.off, slots: [], halfSlots: [] };
       const rid = uid('r');
       const rm = ob.querySelector('#obRoom').checked ? room239() : { name: 'My room', h: 62, items: [{ id: uid('i'), kind: 'board', x: 30, y: 0, w: 40, h: 3.5, rot: 0, label: 'Board' }] };
       setRoom(rid, rm);
