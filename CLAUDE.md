@@ -40,12 +40,12 @@ Three views, chosen by URL hash (`js/app.js` router):
 - Roll animation is one setting: Instant (rollLen 0), Quick (2), Standard (3.5, near miss) or Dramatic (5.5, near miss). `actions.coldCall` uses `rollLen ?? 3.5`, so 0 means instant.
 
 ## Status (last updated 2026-11-29)
-Done in the redesign: shared visual system, Live tab, phone remote, Settings, Roster (tags and hover actions, ⋯ menu), seating desks show hatching instead of "leave empty" text.
+Redesign is done on every tab: shared visual system, Live tab, phone remote, Settings, Roster, Seating and Schedule.
+- Seating: Clear unlocked seats and the room actions (new, duplicate, delete) are in ⋯ menus with two-tap confirms. "Shuffle rules" and "Saved arrangements" are `details.fold` cards (open state kept in `ui.open`, since the side panel redraws on every change; fold contents go in `.fold-body` because `<details>` children don't get the card's grid gap). The canvas is a card with a legend under it (seats mode only).
+- Schedule: bell times are read-only with an Edit button (`editingBells`), "Right now" points to the Live picker instead of a second auto switch, 5 upcoming days, "Remove the calendar" is in a ⋯ menu. The 30 s refresh skips the rotation card while its menu is open, so close the menu (`closeMenu`) before an action that should redraw it.
 
 ## Next up
-- **Seating tab** still has the old toolbar and side panel. Plan: put Clear and room actions in ⋯ menus, fold "Shuffle rules" and "Saved arrangements" into `details.fold` cards, add a legend under the canvas (`.sb-legend` CSS already exists).
-- **Schedule tab**: show bell times read-only with an Edit button, remove the duplicate auto-switch (it's in the Live picker now), show 5 upcoming days instead of 10, and put "Remove the calendar" in a ⋯ menu.
-- Check dark mode and phone widths on every tab after changes.
+- Nothing planned from the redesign. Check dark mode and phone widths (390 wide) on every tab after changes.
 
 ## How to check your work
 No server is needed. To test without Firebase, serve the folder and swap `js/config.js` to `export const FIREBASE_CONFIG = null;` **without committing it**, or intercept that file in Playwright. That puts the app in local mode, where onboarding creates fake data. Take screenshots at 1440 wide and 390 wide, and watch the console for errors.

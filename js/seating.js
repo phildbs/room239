@@ -5,6 +5,7 @@ import { roomItemsHTML, KINDS } from './roomview.js';
 import { roomOf } from './actions.js';
 import { seatingPdf } from './pdf.js';
 import { getDownloads } from './store.js';
+import { icon, confirmTap, closeMenu } from './ui.js';
 
 const ADD = {
   desk: { w: 9.6, h: 10, label: '' },
@@ -18,27 +19,38 @@ const ADD = {
 };
 
 export function mountSeating(root, ctx) {
-  const ui = { mode: 'seats', sel: null, selStudent: null, snap: true, msg: '' };
+  const ui = { mode: 'seats', sel: null, selStudent: null, snap: true, msg: '', open: {} };
   root.innerHTML = `
   <div class="sb">
     <div class="sb-bar">
       <div class="seg" id="sbMode"><button data-v="seats">Seats</button><button data-v="layout">Room layout</button></div>
       <div class="sb-tools" id="sbToolsSeats">
-        <button class="btn go" id="sbShuffle">Smart shuffle</button>
-        <button class="btn" id="sbPrint">Print sub chart</button>
-        <button class="btn ghost" id="sbClear">Clear unlocked seats</button>
+        <button class="btn go" id="sbShuffle">${icon('shuffle')}Smart shuffle</button>
+        <button class="btn" id="sbPrint">${icon('printer')}Print sub chart</button>
+        <details class="menu"><summary class="btn icon" aria-label="More seating options">${icon('more')}</summary>
+          <div class="menu-pop"><button class="mi danger" id="sbClear" data-keep>${icon('trash')}Clear unlocked seats</button></div></details>
       </div>
       <div class="sb-tools" id="sbToolsLayout" hidden>
         <label class="inl">Room <select id="sbRoomSel"></select></label>
-        <button class="btn ghost small" id="sbRoomNew">New room</button>
-        <button class="btn ghost small" id="sbRoomDup">Duplicate</button>
-        <button class="btn ghost small" id="sbRoomDel">Delete room</button>
-        <label class="sw"><input type="checkbox" id="sbSnap" checked><span>Snap</span></label>
+        <label class="sw sm"><input type="checkbox" id="sbSnap" checked><span>Snap to grid</span></label>
+        <details class="menu"><summary class="btn icon" aria-label="More room options">${icon('more')}</summary>
+          <div class="menu-pop">
+            <button class="mi" id="sbRoomNew">${icon('plus')}New room</button>
+            <button class="mi" id="sbRoomDup">${icon('copy')}Duplicate this room</button>
+            <div class="msep"></div>
+            <button class="mi danger" id="sbRoomDel" data-keep>${icon('trash')}Delete this room</button>
+          </div></details>
       </div>
     </div>
     <p class="sb-msg" id="sbMsg" role="status"></p>
     <div class="sb-body">
-      <div class="sb-canvas" id="sbCanvas"><div class="sb-front">Front of room</div><div class="room sb-room" id="sbRoom"></div></div>
+      <div class="card sb-canvas" id="sbCanvas"><div class="sb-front">Front of room</div><div class="room sb-room" id="sbRoom"></div>
+        <div class="sb-legend" id="sbLegend">
+          <span><i></i>Open desk</span>
+          <span><i class="skip"></i>Left empty when shuffling</span>
+          <span><i class="lock"></i>Locked seat</span>
+          <span>${icon('star', '')}Front-row priority</span>
+        </div></div>
       <aside class="sb-side" id="sbSide"></aside>
     </div>
   </div>`;
@@ -77,12 +89,14 @@ export function mountSeating(root, ctx) {
   }
 
   // ---------- render ----------
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   function render() {
     const c = cls(); const r = room();
     root.querySelectorAll('#sbMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === ui.mode));
     $('#sbToolsSeats').hidden = ui.mode !== 'seats';
     $('#sbToolsLayout').hidden = ui.mode !== 'layout';
     roomEl.classList.toggle('layout', ui.mode === 'layout');
+    $('#sbLegend').hidden = ui.mode !== 'seats';
     if (!c || !r) { roomEl.innerHTML = ''; $('#sbSide').innerHTML = '<p class="muted">Add a class on the Roster tab first.</p>'; return; }
     const rs = $('#sbRoomSel');
     const ro = Object.entries(S.rooms).map(([id, x]) => `<option value="${esc(id)}">${esc(x.name || 'Room')}</option>`).join('');
@@ -96,7 +110,7 @@ export function mountSeating(root, ctx) {
       inner: it => {
         if (it.kind !== 'desk') return `<span class="lbl">${esc(it.label || KINDS[it.kind])}</span>`;
         const s = studs[seats[it.id]];
-        const badges = `${locked.includes(it.id) ? '<i class="bdg lock" title="Locked seat"><svg viewBox="0 0 24 24" width="1em" height="1em"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></i>' : ''}${s?.front ? '<i class="bdg" title="Front-row priority">★</i>' : ''}`;
+        const badges = `${locked.includes(it.id) ? '<i class="bdg lock" title="Locked seat"><svg viewBox="0 0 24 24" width="1em" height="1em"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></i>' : ''}${s?.front ? `<i class="bdg" title="Front-row priority">${icon('star')}</i>` : ''}`;
         return `<span class="num">${esc(it.label || '')}</span>${badges}${s ? `<span class="nm">${esc(shortName(s))}</span>` : ''}`;
       },
       cls: it => [ui.sel === it.id ? 'sel' : '', it.kind === 'desk' && !seats[it.id] ? 'emptyd' : '', locked.includes(it.id) ? 'locked' : ''].join(' ')
@@ -137,6 +151,8 @@ export function mountSeating(root, ctx) {
     const opts = [...(c.students || [])].sort((a, b) => (a.first || '').localeCompare(b.first || '')).map(s => `<option value="${esc(s.id)}">${esc(fullName(s))}</option>`).join('');
     const pairs = (c.apart || []).map((p, i) => ({ ...p, i })).filter(p => studs[p.a] && studs[p.b]);
     const spread = S.config?.settings?.spread || 2.2;
+    const front = (c.students || []).filter(s => s.front);
+    const nLocked = locked.filter(x => seats[x]).length;
     side.innerHTML = `
       ${d ? `<div class="card"><h3>Desk ${esc(d.label || '')}</h3>
         <p>${ds ? esc(fullName(ds)) : '<span class="muted">Empty</span>'}</p>
@@ -147,8 +163,8 @@ export function mountSeating(root, ctx) {
         <div class="chips unseated" id="sbUnseated">${unseated.map(s => `<button class="stu${ui.selStudent === s.id ? ' sel' : ''}" data-sid="${esc(s.id)}">${esc(shortName(s))}</button>`).join('') || '<span class="muted small">Everyone has a seat.</span>'}</div>
         <p class="muted small">Drag a name onto a desk, or tap a name then tap a desk. Drag one desk onto another to swap.</p>
       </div>
-      <div class="card"><h3>Smart shuffle</h3>
-        <p class="muted small">Keeps ${locked.filter(x => seats[x]).length} locked seat${locked.filter(x => seats[x]).length === 1 ? '' : 's'}, seats ${(c.students || []).filter(s => s.front).length} front-row student(s) near the board, and keeps ${pairs.length} pair(s) apart.</p>
+      <details class="card fold" data-fold="rules"${ui.open.rules ? ' open' : ''}><summary><h3>Shuffle rules</h3><span class="fold-sum">${plural(pairs.length, 'pair')} apart · ${front.length} front row</span>${icon('chev')}</summary><div class="fold-body">
+        <p class="muted small">Smart shuffle keeps ${plural(nLocked, 'locked seat')}, seats front-row students near the board, and keeps these pairs apart.</p>
         <div class="fld"><label for="sbSpread">Keep pairs apart by</label><select id="sbSpread">
           <option value="1.6" ${spread == 1.6 ? 'selected' : ''}>Not side by side</option>
           <option value="2.2" ${spread == 2.2 ? 'selected' : ''}>Not in the same desk group</option>
@@ -157,12 +173,12 @@ export function mountSeating(root, ctx) {
         <ul class="pairs">${pairs.map(p => `<li>${esc(shortName(studs[p.a]))} &amp; ${esc(shortName(studs[p.b]))}<button class="ic" data-unpair="${p.i}" aria-label="Remove pair">✕</button></li>`).join('') || '<li class="muted small">No pairs yet.</li>'}</ul>
         <div class="pairadd"><select id="sbPA" aria-label="First student"><option value="">Student…</option>${opts}</select><select id="sbPB" aria-label="Second student"><option value="">Student…</option>${opts}</select><button class="btn small" id="sbPair">Add</button></div>
         <h4>Front-row priority</h4>
-        <div class="chips">${(c.students || []).filter(s => s.front).map(s => `<button class="stu on" data-front="${esc(s.id)}" title="Remove">${esc(shortName(s))} ✕</button>`).join('')}<select id="sbFront" aria-label="Add front-row student"><option value="">Add…</option>${opts}</select></div>
-      </div>
-      <div class="card"><h3>Saved arrangements</h3>
+        <div class="chips">${front.map(s => `<button class="stu on" data-front="${esc(s.id)}" title="Remove">${esc(shortName(s))} ✕</button>`).join('')}<select id="sbFront" aria-label="Add front-row student"><option value="">Add…</option>${opts}</select></div>
+      </div></details>
+      <details class="card fold" data-fold="saved"${ui.open.saved ? ' open' : ''}><summary><h3>Saved arrangements</h3><span class="fold-sum">${(c.arrangements || []).length || 'None'}</span>${icon('chev')}</summary><div class="fold-body">
         <ul class="arr">${(c.arrangements || []).map(a => `<li><span>${esc(a.name)}</span><span class="muted small">${new Date(a.at).toLocaleDateString()}</span><button class="btn small" data-load="${esc(a.id)}">Use</button><button class="ic" data-delarr="${esc(a.id)}" aria-label="Delete">✕</button></li>`).join('') || '<li class="muted small">Save this seating to come back to it later.</li>'}</ul>
-        <form class="pairadd" id="sbSave"><input id="sbSaveName" placeholder="Name, e.g. Test day"><button class="btn small" type="submit">Save</button></form>
-      </div>`;
+        <form class="pairadd" id="sbSave"><input id="sbSaveName" placeholder="Name, e.g. Test day" aria-label="Arrangement name"><button class="btn small" type="submit">${icon('bookmark')}Save current seats</button></form>
+      </div></details>`;
   }
 
   // ---------- pointer interaction ----------
@@ -276,14 +292,16 @@ export function mountSeating(root, ctx) {
     setRoom(id, { ...clone(r), name: (r.name || 'Room') + ' copy' }); patchClass(cid(), c => { c.roomId = id; });
     say('Copied. This class now uses the copy; desk seats carry over.');
   });
-  let delArm = 0;
+  const r0name = () => room()?.name || 'this room';
   $('#sbRoomDel').addEventListener('click', e => {
-    const rid = roomId(); const users = Object.values(S.classes).filter(c => c.roomId === rid);
-    if (Object.keys(S.rooms).length < 2) return say('Keep at least one room.');
-    if (users.length > 1) return say(`Other classes use this room (${users.map(c => c.name).join(', ')}). Switch them first.`);
-    if (Date.now() - delArm > 3000) { delArm = Date.now(); e.target.textContent = 'Tap again to delete'; setTimeout(() => e.target.textContent = 'Delete room', 3000); return; }
-    const other = Object.keys(S.rooms).find(id => id !== rid);
-    patchClass(cid(), c => { c.roomId = other; }); setRoom(rid, null); e.target.textContent = 'Delete room';
+    const b = e.currentTarget;
+    const rid = roomId(); const others = Object.values(S.classes).filter(c => c.roomId === rid && c !== cls());
+    if (Object.keys(S.rooms).length < 2) { closeMenu(b); return say('Keep at least one room.'); }
+    if (others.length) { closeMenu(b); return say(`Other classes use this room (${others.map(c => c.name).join(', ')}). Switch them first.`); }
+    confirmTap(b, `Tap again to delete ${r0name()}`, () => {
+      const other = Object.keys(S.rooms).find(id => id !== rid);
+      closeMenu(b); patchClass(cid(), c => { c.roomId = other; }); setRoom(rid, null); ui.sel = null;
+    });
   });
 
   $('#sbShuffle').addEventListener('click', () => {
@@ -297,11 +315,13 @@ export function mountSeating(root, ctx) {
     if (res.unseated.length) m += ` ${res.unseated.length} student(s) didn't fit: only ${usable} open desks.`;
     say(m);
   });
-  let clrArm = 0;
   $('#sbClear').addEventListener('click', e => {
-    if (Date.now() - clrArm > 3000) { clrArm = Date.now(); e.target.textContent = 'Tap again to clear'; setTimeout(() => e.target.textContent = 'Clear unlocked seats', 3000); return; }
-    editSeats(c => { Object.keys(c.seats).forEach(d => { if (!c.locked.includes(d)) delete c.seats[d]; }); });
-    e.target.textContent = 'Clear unlocked seats';
+    const b = e.currentTarget;
+    confirmTap(b, 'Tap again to clear unlocked seats', () => {
+      closeMenu(b);
+      editSeats(c => { Object.keys(c.seats).forEach(d => { if (!c.locked.includes(d)) delete c.seats[d]; }); });
+      say('Cleared. Locked seats stayed put.');
+    });
   });
   $('#sbPrint').addEventListener('click', async () => {
     const c = cls(), r = room(); if (!c || !r) return;
@@ -353,6 +373,8 @@ export function mountSeating(root, ctx) {
     if (t.dataset.delarr) { const id = t.dataset.delarr; patchClass(cid(), c => { c.arrangements = (c.arrangements || []).filter(x => x.id !== id); }); return; }
     if (t.closest('#sbUnseated')) return; // handled by pointer code
   });
+  // remember which fold cards are open, since the side panel is redrawn on every change
+  side.addEventListener('toggle', e => { const f = e.target.dataset?.fold; if (f) ui.open[f] = e.target.open; }, true);
   side.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'sbRName') patchRoom(roomId(), r => { r.name = t.value; });
