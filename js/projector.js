@@ -1,6 +1,6 @@
 // Student-facing projector view. Shows only display names — never full rosters, tallies or flags.
 import { S, onChange, patchClass } from './store.js';
-import { esc, mdInline, displayNames, detectPeriod, fmtClock, fmtDur, serpentine, center, todayStr, classColor, lum, inkOn } from './util.js';
+import { esc, mdInline, displayNames, detectPeriod, fmtClock, fmtDur, serpentine, center, todayStr, classColor, lum, inkOn, agendaFor, editAgenda } from './util.js';
 import { liveClassId, roomOf, absentToday, leftThisRound, settings, keyAction, runKeyAction, clearSpot } from './actions.js';
 import { roomItemsHTML, nameSize } from './roomview.js';
 
@@ -86,7 +86,7 @@ export function mountProjector(root) {
     if (showBanner) el('pjBanner').innerHTML = mdInline(b.text).replace(/\n/g, '<br>');
 
     // agenda
-    const ag = cls.agenda || {};
+    const ag = agendaFor(cls);
     const items = (ag.items || []);
     const showAgenda = w.agenda !== false && ag.on !== false && items.length > 0;
     el('pjAgenda').hidden = !showAgenda;
@@ -263,7 +263,7 @@ export function mountProjector(root) {
   el('pjAgenda').addEventListener('click', e => {
     const b = e.target.closest('[data-ag]'); if (!b) return;
     const cid = liveClassId();
-    patchClass(cid, c => { const it = (c.agenda?.items || []).find(x => x.id === b.dataset.ag); if (it) it.done = !it.done; });
+    patchClass(cid, c => editAgenda(c, todayStr(), a => { const it = a.items.find(x => x.id === b.dataset.ag); if (it) it.done = !it.done; }));
   });
   el('pjBlack').addEventListener('dblclick', () => runKeyAction('black'));
   const fs = () => { try { const d = document; if (d.fullscreenElement) d.exitFullscreen(); else d.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };

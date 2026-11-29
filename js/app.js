@@ -120,7 +120,7 @@ function mountTeacher(root) {
 
   const panes = {};
   const mounts = {
-    live: el => mountLive(el, { openPlanner: () => { show('planner'); panes.planner?.show?.(); } }),
+    live: el => mountLive(el, { openPlanner: (cid, ds) => { show('planner'); if (cid) panes.planner?.openDay?.(cid, ds, 'notes'); else panes.planner?.show?.(); } }),
     planner: el => mountPlanner(el, ctx),
     seating: el => mountSeating(el, ctx),
     roster: el => mountRoster(el, ctx),

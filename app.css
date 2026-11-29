@@ -671,3 +671,26 @@ button.el-tx{cursor:pointer}
   .pl-rl b{font-size:13.5px}
   .pl-rl span{font-size:11.5px}
 }
+.pl-cf{display:flex;align-items:center;gap:2px;padding:2px 4px 4px 4px;border-top:1px solid var(--line2)}
+.pl-ab{flex:1;min-width:0;display:flex;align-items:center;gap:6px;min-height:30px;border:0;background:none;font:inherit;font-size:13px;font-weight:500;color:var(--muted);padding:0 6px;border-radius:7px;cursor:pointer;text-align:left}
+.pl-ab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-ab .i{width:15px;height:15px;flex:none}
+.pl-ab:hover{background:var(--panel);color:var(--ink)}
+.pl-cf .ic{min-width:30px;min-height:30px}
+/* day editor */
+.pl-dlg{border:0;padding:0;border-radius:16px;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 32px);background:var(--bg);color:var(--ink);box-shadow:var(--pop)}
+.pl-dlg::backdrop{background:rgba(8,16,12,.45)}
+.pd-in{display:grid;gap:10px;padding:20px}
+.pd-head{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.pd-head .pl-badge{width:34px;height:34px;border-radius:9px;font-size:16px}
+.pd-ht{flex:1;min-width:0}
+.pd-ht h3{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pd-l{font-weight:600;font-size:14.5px;margin-top:6px}
+.pd-l span{font-weight:400;color:var(--muted)}
+.pd-in textarea{field-sizing:content;min-height:96px;max-height:40vh}
+#pdAgTitle{font-weight:600}
+.pd-copy{display:grid;gap:8px;border-top:1px solid var(--line2);padding-top:10px;margin-top:6px}
+.pd-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.pd-row .btn{margin-left:auto}
+.pd-foot{display:flex;justify-content:flex-end;margin-top:6px}
+@media(max-width:600px){.pd-in{padding:16px}.pd-row .btn{margin-left:0;width:100%}}

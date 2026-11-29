@@ -60,10 +60,11 @@ Redesign is done on every tab: shared visual system, Live tab, phone remote, Set
 - Schedule: bell times are read-only with an Edit button (`editingBells`), "Right now" points to the Live picker instead of a second auto switch, 5 upcoming days, "Remove the calendar" is in a ⋯ menu. The 30 s refresh skips the rotation card while its menu is open, so close the menu (`closeMenu`) before an action that should redraw it.
 
 - Planner tab (Nov 2026): a week grid like a paper plan book. Rows are periods, columns Mon–Fri, each cell the class that meets then (from the block rotation or the fixed schedule) with its colour, a note box and a done checkbox. Arrows, Today and Pick a date move between weeks; weekends open on the coming week; off days show their name. On phones it shows one day with a Mon–Fri switcher. Notes are `class.plans['YYYY-MM-DD'] = { text, done }` on the class doc (empty ones are deleted). They are teacher-only, like `student.note`: never show them on the projector.
+- Planned agendas: each Planner box has "Plan the agenda" and a copy button, both opening a day editor (`<dialog>` in `planner.js`) with the note, the agenda (a textarea, one item per line, `-` for a sub-item; `textToAgenda()` keeps ids and ticks of unchanged lines) and "Copy to another class" (any class meeting in the next 4 weeks; notes and/or agenda; two taps if it would replace something). A planned agenda is `plans[day].agenda = { title, items }`. `class.agenda` is still what the projector shows: on the day, `agendaFor(cls)` in `util.js` returns the planned agenda until `class.agenda.day` says today's has been loaded. All agenda edits go through `editAgenda(c, day, fn)`, which for today updates `class.agenda` and keeps a copy in that day's plan. Always read the agenda with `agendaFor()` (Live, projector), never `cls.agenda` directly.
 - Live tab: a Notes card edits the same note for the class on the projector, for today if it meets today, else its next meeting (`noteDay()` in `util.js`), and shows "Last time" (`lastNote()`). Clicking the date at the top opens the Planner. Cold call, Timer, Notes and On the projector can fold.
 
 ## Next up
-- Ideas not built yet: copy a note forward to the next class meeting, agenda planning ahead (agendas are still one per class, not per day), a printable week.
+- Ideas not built yet: a printable week, dragging a box onto another day to copy it.
 - Check dark mode and phone widths (390 wide) on every tab after changes.
 
 ## How to check your work

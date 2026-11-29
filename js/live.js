@@ -2,7 +2,7 @@
 // One switch per thing on the projector, sitting next to that thing's content.
 import { S, onChange, patchClass } from './store.js';
 import { savePlan, savePlanSoon, savePlanNow } from './planner.js';
-import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf, toMin, keyName, classColor, todayStr, planOf, noteDay, lastNote, fromDs } from './util.js';
+import { esc, uid, fullName, shortName, detectPeriod, fmtClock, fmtDur, timerValue, blockOf, toMin, keyName, classColor, todayStr, planOf, noteDay, lastNote, fromDs, agendaFor, editAgenda } from './util.js';
 import * as A from './actions.js';
 import { icon, confirmTap, flashLabel } from './ui.js';
 
@@ -232,7 +232,7 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
 
     // on the projector
     const w = live.widgets || {};
-    const b = cls?.banner || {}; const ag = cls?.agenda || {};
+    const b = cls?.banner || {}; const ag = cls ? agendaFor(cls) : {};
     const items = ag.items || [];
     const shown = { chart: w.chart !== false, banner: w.banner !== false && !!b.on, agenda: w.agenda !== false && ag.on !== false, timer: w.timer !== false };
     root.querySelectorAll('[data-show]').forEach(i => {
@@ -347,7 +347,7 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
 
   // ---------- events ----------
   const editClass = fn => { const id = cid(); if (id) patchClass(id, fn); };
-  const ag = fn => editClass(c => { c.agenda = c.agenda || { title: '', items: [], on: true }; c.agenda.items = c.agenda.items || []; fn(c.agenda); });
+  const ag = fn => editClass(c => editAgenda(c, todayStr(), fn));
   const setTab = k => {
     dash.dataset.tab = k;
     root.querySelectorAll('[data-rtab]').forEach(b => b.setAttribute('aria-selected', b.dataset.rtab === k));
@@ -398,7 +398,7 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
     if (k === 'chart' || k === 'timer') { A.setWidget(k, on); return; }
     editClass(c => {
       if (k === 'banner') c.banner = { ...(c.banner || {}), on };
-      else { c.agenda = c.agenda || { title: 'Today', items: [] }; c.agenda.on = on; }
+      else c.agenda = { ...agendaFor(c), on };
     });
     if (on && S.live.widgets?.[k] === false) A.setWidget(k, true); // older setups had a second switch for these
   }));
@@ -493,7 +493,10 @@ export function mountLive(root, { remote = false, status = null, workspaceUrl = 
   root.querySelectorAll('[data-fold-tg]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.foldTg; open[k] = !open[k]; saveOpen(); render(); }));
 
   // notes
-  if (openPlanner) [$('#lvDateBtn'), $('#lvOpenPlanner')].forEach(b => b.addEventListener('click', () => openPlanner()));
+  if (openPlanner) {
+    $('#lvDateBtn').addEventListener('click', () => openPlanner());
+    $('#lvOpenPlanner').addEventListener('click', () => noteAt ? openPlanner(...noteAt) : openPlanner());
+  }
   $('#lvNote').addEventListener('input', e => { if (noteAt) savePlanSoon(...noteAt, e.target.value); });
   $('#lvNote').addEventListener('change', e => { if (noteAt) savePlanNow(...noteAt, e.target.value); });
   $('#lvNoteDone').addEventListener('change', e => { if (noteAt) savePlan(...noteAt, { done: e.target.checked }); });

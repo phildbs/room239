@@ -2,20 +2,36 @@
 // Notes live on the class doc as class.plans[YYYY-MM-DD] = { text, done }. Teacher-only:
 // never show them on the projector. The Live tab's Notes card edits the same note.
 import { S, onChange, patchClass } from './store.js';
-import { esc, todayStr, dayPlan, fmtClock, classColor, inkOn, planOf, mondayOf, addDays, fromDs } from './util.js';
-import { icon } from './ui.js';
+import { esc, uid, todayStr, dayPlan, fmtClock, classColor, inkOn, planOf, mondayOf, addDays, fromDs, tidyPlan, dayAgenda, editAgenda, agendaToText, textToAgenda } from './util.js';
+import { icon, confirmTap, flashLabel } from './ui.js';
 
 const md = (d, o = { month: 'short', day: 'numeric' }) => d.toLocaleDateString([], o);
+const longDate = ds => fromDs(ds).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+const shortDate = ds => fromDs(ds).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+// "A Block · English 10" -> "English 10" where the block letter is already shown in a badge.
+const shortName = c => (c?.name || '').replace(/^\s*[A-G]\s*Block\s*[·:\-–—|]\s*/i, '') || c?.name || '';
+
+// Copy one class meeting's notes and/or agenda to another class meeting (any class, any day).
+export function copyPlan(fromCid, fromDs, toCid, toDs, { notes = true, agenda = true } = {}) {
+  const src = S.classes[fromCid]; if (!src || !S.classes[toCid]) return;
+  const text = planOf(src, fromDs).text || '';
+  const ag = dayAgenda(src, fromDs);
+  patchClass(toCid, c => {
+    if (notes) { c.plans = c.plans || {}; c.plans[toDs] = { text: '', done: false, ...planOf(c, toDs), text }; tidyPlan(c, toDs); }
+    if (agenda) editAgenda(c, toDs, a => { a.title = ag.title || ''; a.items = (ag.items || []).map(i => ({ id: uid('a'), text: i.text, done: false, ...(i.indent ? { indent: true } : {}) })); });
+  });
+}
 
 // Save a note (text and/or done). Empty notes are removed so the class doc stays small.
 export function savePlan(cid, ds, patch) {
   patchClass(cid, c => {
-    const p = { ...planOf(c, ds), ...patch };
     c.plans = c.plans || {};
-    if ((p.text || '').trim() || p.done) c.plans[ds] = { text: p.text || '', done: !!p.done };
-    else delete c.plans[ds];
+    c.plans[ds] = { text: '', done: false, ...planOf(c, ds), ...patch };
+    tidyPlan(c, ds);
   });
 }
+
+const agLabel = (c, ds) => { const n = (dayAgenda(c, ds).items || []).length; return n ? `Agenda · ${n} item${n === 1 ? '' : 's'}` : 'Plan the agenda'; };
 
 // Typing saves after a short pause; leaving the box saves at once.
 const timers = {};
@@ -44,6 +60,23 @@ export function mountPlanner(root) {
     </div>
     <div class="seg pl-days" id="plDays" role="group" aria-label="Day"></div>
     <div class="card pl-grid" id="plGrid"></div>
+    <dialog class="pl-dlg" id="plDlg" aria-labelledby="pdTitle">
+      <div class="pd-in">
+        <div class="pd-head"><i class="pl-badge" id="pdBadge"></i><div class="pd-ht"><h3 id="pdTitle"></h3><p class="muted small" id="pdDate"></p></div><button class="ic" id="pdX" type="button" aria-label="Close">${icon('x')}</button></div>
+        <label class="pd-l" for="pdNote">Notes <span>· only you see these</span></label>
+        <textarea id="pdNote" rows="4" placeholder="Plans and reminders…"></textarea>
+        <label class="pd-l" for="pdAg">Agenda on the projector <span id="pdAgWhen"></span></label>
+        <input id="pdAgTitle" placeholder="Title, e.g. Today" aria-label="Agenda title">
+        <textarea id="pdAg" rows="6" placeholder="${esc('Warm-up: journal\nRead chapter 4\n- pages 50–62\nExit ticket')}"></textarea>
+        <p class="hint">One item per line. Start a line with a dash (-) for a sub-item. **bold** and *italics* work.</p>
+        <div class="pd-copy">
+          <label class="pd-l" for="pdTo">Copy to another class</label>
+          <select id="pdTo"></select>
+          <div class="pd-row"><label class="note-done"><input type="checkbox" class="ck" id="pdCN" checked><span>Notes</span></label><label class="note-done"><input type="checkbox" class="ck" id="pdCA" checked><span>Agenda</span></label><button class="btn" id="pdCopyGo" type="button" disabled>${icon('copy')}Copy</button></div>
+        </div>
+        <div class="pd-foot"><button class="btn go" id="pdDone" type="button">Done</button></div>
+      </div>
+    </dialog>
   </div>`;
   const $ = s => root.querySelector(s);
   const grid = $('#plGrid');
@@ -88,9 +121,10 @@ export function mountPlanner(root) {
       const col = classColor(c), note = planOf(c, d.ds);
       const badge = p.block || (c.name || '?').trim().charAt(0).toUpperCase();
       return `<div class="pl-c${note.done ? ' done' : ''}" data-d="${d.i}" style="${place}${col ? `;--c:${col};--ci:${inkOn(col)}` : ''}" data-cid="${esc(p.classId)}" data-ds="${d.ds}">
-        <div class="pl-ch"><i class="pl-badge">${esc(badge)}</i><b title="${esc(c.name)}">${esc((c.name || '').replace(/^\s*[A-G]\s*Block\s*[·:\-–—|]\s*/i, '') || c.name || label)}</b>
+        <div class="pl-ch"><i class="pl-badge">${esc(badge)}</i><b title="${esc(c.name)}">${esc(shortName(c) || label)}</b>
           <input type="checkbox" class="ck" data-done ${note.done ? 'checked' : ''} aria-label="Done: ${esc(c.name)}, ${esc(md(d.d, { weekday: 'long', month: 'long', day: 'numeric' }))}" title="Mark done"></div>
-        <textarea data-note rows="3" placeholder="Plans for ${esc(label)}…" aria-label="Notes: ${esc(c.name)}, ${esc(md(d.d, { weekday: 'long', month: 'long', day: 'numeric' }))}">${esc(note.text)}</textarea></div>`;
+        <textarea data-note rows="3" placeholder="Plans for ${esc(label)}…" aria-label="Notes: ${esc(c.name)}, ${esc(md(d.d, { weekday: 'long', month: 'long', day: 'numeric' }))}">${esc(note.text)}</textarea>
+        <div class="pl-cf"><button class="pl-ab" data-open-day type="button">${icon('agenda')}<span class="pl-an">${agLabel(c, d.ds)}</span></button><button class="ic" data-open-day="copy" type="button" aria-label="Copy to another class" title="Copy to another class">${icon('copy')}</button></div></div>`;
     };
     const off = d => `<div class="pl-off" data-d="${d.i}" style="grid-column:${d.i + 2};grid-row:2 / span ${rows}"><span>${esc(d.plan.label || 'No school')}</span></div>`;
 
@@ -98,7 +132,7 @@ export function mountPlanner(root) {
       + Array.from({ length: rows }, (_, r) => rowLabel(r)).join('')
       + days.map(d => d.plan.kind === 'off' ? off(d) : Array.from({ length: rows }, (_, r) => cell(d, r)).join('')).join('');
     // The layout and class names decide when to rebuild; note text is updated in place so typing isn't interrupted.
-    const shape = html.replace(/<textarea[^>]*>[\s\S]*?<\/textarea>/g, '').replace(/ checked/g, '').replace(/ done"/g, '"');
+    const shape = html.replace(/<textarea[^>]*>[\s\S]*?<\/textarea>/g, '').replace(/<span class="pl-an">[^<]*<\/span>/g, '').replace(/ checked/g, '').replace(/ done"/g, '"');
     if (grid.dataset.shape !== shape) {
       const f = document.activeElement?.closest?.('.pl-c[data-cid]');
       const fk = f && grid.contains(f) ? [f.dataset.cid, f.dataset.ds] : null;
@@ -111,13 +145,93 @@ export function mountPlanner(root) {
         const ta = el.querySelector('textarea'), ck = el.querySelector('[data-done]');
         if (ta !== document.activeElement && ta.value !== note.text) ta.value = note.text;
         ck.checked = note.done; el.classList.toggle('done', note.done);
+        el.querySelector('.pl-an').textContent = agLabel(S.classes[el.dataset.cid], el.dataset.ds);
       });
     }
     grid.querySelectorAll('[data-d]').forEach(el => el.classList.toggle('sel', +el.dataset.d === sel));
 
     const segHTML = days.map(d => `<button data-day="${d.i}" aria-pressed="${d.i === sel}">${esc(md(d.d, { weekday: 'short' }))} <span class="n">${d.d.getDate()}</span></button>`).join('');
     if ($('#plDays').dataset.h !== segHTML) { $('#plDays').innerHTML = segHTML; $('#plDays').dataset.h = segHTML; }
+    if (dlg.open) renderDay();
   }
+
+  // ---------- one class meeting: notes, agenda, copy ----------
+  const dlg = $('#plDlg');
+  let day = null; // [classId, date]
+  let agT = 0;
+  const saveAg = () => { clearTimeout(agT); agT = 0; if (!day) return; const [cid, ds] = day, title = $('#pdAgTitle').value, text = $('#pdAg').value;
+    patchClass(cid, c => editAgenda(c, ds, a => { a.title = title; a.items = textToAgenda(text, a.items); })); };
+  const flush = () => { if (!day) return; if (agT) saveAg(); savePlanNow(day[0], day[1], $('#pdNote').value); };
+
+  function copyTargets() {
+    const [cid, ds] = day, today = todayStr();
+    const end = addDays(fromDs(ds > today ? ds : today), 28);
+    let html = '<option value="">Choose a class and day…</option>';
+    for (let d = fromDs(today); d <= end; d = addDays(d, 1)) {
+      const dds = todayStr(d), plan = dayPlan(S.config, d, S.classes);
+      const opts = plan.periods.filter(p => p.classId && S.classes[p.classId] && !(p.classId === cid && dds === ds)).map(p => {
+        const c = S.classes[p.classId], has = (planOf(c, dds).text || '').trim() || (dayAgenda(c, dds).items || []).length;
+        return `<option value="${esc(p.classId)}|${dds}">${esc(c.name)}${has ? ' · has a plan' : ''}</option>`;
+      }).join('');
+      if (opts) html += `<optgroup label="${esc(dds === today ? 'Today, ' + shortDate(dds) : shortDate(dds))}">${opts}</optgroup>`;
+    }
+    return html;
+  }
+
+  function renderDay() {
+    if (!day) return;
+    const [cid, ds] = day, c = S.classes[cid];
+    if (!c) { dlg.close(); return; }
+    const col = classColor(c);
+    const badge = $('#pdBadge');
+    badge.textContent = (/^\s*([A-G])\s*Block/i.exec(c.name || '') || [])[1] || (c.name || '?').trim().charAt(0).toUpperCase();
+    badge.style.cssText = col ? `--c:${col};--ci:${inkOn(col)}` : '';
+    $('#pdTitle').textContent = c.name || 'Class';
+    $('#pdDate').textContent = longDate(ds);
+    const today = todayStr();
+    $('#pdAgWhen').textContent = ds === today ? '· showing today' : ds > today ? `· shows on ${shortDate(ds)}` : '· from that day';
+    const ag = dayAgenda(c, ds);
+    const f = document.activeElement;
+    if (f !== $('#pdNote')) $('#pdNote').value = planOf(c, ds).text || '';
+    if (f !== $('#pdAg') && !agT) $('#pdAg').value = agendaToText(ag.items);
+    if (f !== $('#pdAgTitle') && !agT) $('#pdAgTitle').value = ag.title || '';
+    const to = $('#pdTo'), opts = copyTargets();
+    if (to.dataset.h !== opts && f !== to) { const v = to.value; to.innerHTML = opts; to.dataset.h = opts; to.value = v; if (to.value !== v) to.value = ''; }
+    $('#pdCopyGo').disabled = !to.value || (!$('#pdCN').checked && !$('#pdCA').checked);
+  }
+
+  function openDay(cid, ds, focus = 'agenda') {
+    if (!S.classes[cid]) return;
+    if (dlg.open) flush();
+    day = [cid, ds];
+    $('#pdTo').value = ''; $('#pdTo').dataset.h = '';
+    renderDay();
+    if (!dlg.open) dlg.showModal();
+    (focus === 'copy' ? $('#pdTo') : focus === 'notes' ? $('#pdNote') : $('#pdAg')).focus();
+  }
+  $('#pdNote').addEventListener('input', e => { if (day) savePlanSoon(day[0], day[1], e.target.value); });
+  ['#pdAg', '#pdAgTitle'].forEach(s => $(s).addEventListener('input', () => { clearTimeout(agT); agT = setTimeout(saveAg, 700); }));
+  ['#pdAg', '#pdAgTitle'].forEach(s => $(s).addEventListener('change', () => { if (agT) saveAg(); }));
+  ['#pdTo', '#pdCN', '#pdCA'].forEach(s => $(s).addEventListener('change', renderDay));
+  $('#pdCopyGo').addEventListener('click', e => {
+    const btn = e.currentTarget, [toCid, toDs] = $('#pdTo').value.split('|');
+    if (!toCid || !day) return;
+    flush();
+    const notes = $('#pdCN').checked, agenda = $('#pdCA').checked, t = S.classes[toCid];
+    const has = (notes && (planOf(t, toDs).text || '').trim()) || (agenda && (dayAgenda(t, toDs).items || []).length);
+    const run = () => { copyPlan(day[0], day[1], toCid, toDs, { notes, agenda }); flashLabel(btn, `Copied to ${shortName(t)}, ${shortDate(toDs)}`, 2200); };
+    if (has) confirmTap(btn, 'Tap again to replace their plan', run); else run();
+  });
+  const close = () => dlg.close();
+  $('#pdX').addEventListener('click', close);
+  $('#pdDone').addEventListener('click', close);
+  dlg.addEventListener('click', e => { if (e.target === dlg) close(); }); // click on the dimmed background
+  dlg.addEventListener('close', () => { flush(); day = null; render(); });
+
+  grid.addEventListener('click', e => {
+    const b = e.target.closest('[data-open-day]'); if (!b) return;
+    const k = at(b); if (k) openDay(...k, b.dataset.openDay || 'agenda');
+  });
 
   const go = d => { mon = mondayOf(d); sel = -1; render(); };
   $('#plPrev').addEventListener('click', () => go(addDays(mon, -7)));
@@ -145,5 +259,5 @@ export function mountPlanner(root) {
   onChange(() => { if (!root.hidden) render(); });
   // Keep "today" right after midnight.
   setInterval(() => { if (!root.hidden && !root.contains(document.activeElement)) render(); }, 60000);
-  return { render, show: d => go(d || homeWeek()) };
+  return { render, show: d => go(d || homeWeek()), openDay: (cid, ds, focus) => { const d = fromDs(ds); go(d); sel = Math.min(4, (d.getDay() + 6) % 7); render(); openDay(cid, ds, focus); } };
 }
