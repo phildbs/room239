@@ -14,6 +14,7 @@ Three views, chosen by URL hash (`js/app.js` router):
 - No student data lives in this repo. Rosters live in a private Firebase project (`js/config.js`, public by design; access is controlled by Firebase Auth and Firestore rules). Never commit real student names, including in screenshots or test fixtures.
 - `js/store.js` has three modes: `firebase` (GitHub Pages), `cloud` (inside a Claude artifact, via `window.claude.use('db')`) and `local` (browser only). Docs are `app/config`, `live/state`, `classes/<id>` and `rooms/<id>`.
 - Projector privacy: it shows display names only, never last names, tallies or flags.
+- Save status: `store.js` counts changes the server hasn't confirmed yet (`S.saving`), notes the last confirmed save (`S.savedAt`), a refused save (`S.saveFailed`) and the browser being offline (`S.offline`). These go out on their own `onStatus()` channel so they don't redraw every tab. `statusText()` in `app.js` turns them into the label in the top bar and on the phone remote: Saving…, All changes saved, Offline · will save when back online, Last change didn't save. On phones the "saved" state shrinks to a green check. Local mode always says "This device only". To test it without the real server, intercept the three `gstatic.com/firebasejs` modules in Playwright with small fakes that can be slow, refuse a save, or hang while offline.
 
 ## Files
 | File | Role |
@@ -43,6 +44,8 @@ Three views, chosen by URL hash (`js/app.js` router):
 ## Status (last updated 2026-11-29)
 Redesign is done on every tab: shared visual system, Live tab, phone remote, Settings, Roster, Seating and Schedule.
 - Settings has an Appearance choice (Automatic / Light / Dark) for the workspace and phone remote.
+- New logo (classroom from above), also the browser tab icon.
+- The save label now follows every change (Saving… / All changes saved / offline / didn't save) and shows on phones too. Server retries after a dropped connection now wait about a second instead of looping.
 - Seating: Clear unlocked seats and the room actions (new, duplicate, delete) are in ⋯ menus with two-tap confirms. "Shuffle rules" and "Saved arrangements" are `details.fold` cards (open state kept in `ui.open`, since the side panel redraws on every change; fold contents go in `.fold-body` because `<details>` children don't get the card's grid gap). The canvas is a card with a legend under it (seats mode only).
 - Schedule: bell times are read-only with an Edit button (`editingBells`), "Right now" points to the Live picker instead of a second auto switch, 5 upcoming days, "Remove the calendar" is in a ⋯ menu. The 30 s refresh skips the rotation card while its menu is open, so close the menu (`closeMenu`) before an action that should redraw it.
 

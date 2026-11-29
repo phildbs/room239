@@ -1,5 +1,5 @@
 // Router and teacher workspace shell. Views: #projector, #remote, #teacher (default).
-import { S, boot, onChange, setConfig, setRoom, setClass, patchConfig, signIn, resetPassword } from './store.js';
+import { S, onStatus, boot, onChange, setConfig, setRoom, setClass, patchConfig, signIn, resetPassword } from './store.js';
 import { esc, uid, defaultConfig, room239 } from './util.js';
 import { CALENDAR_2026_27 } from './calendar.js';
 import { mountProjector } from './projector.js';
@@ -34,15 +34,33 @@ function route() {
 window.addEventListener('hashchange', route);
 window.addEventListener('storage', e => { if (e.key === 'room239-appearance') applyAppearance(); });
 
+// Save status, shown in the top bar and on the phone remote. "Synced" used to mean only that the
+// first load worked; this follows every change until the server confirms it.
 function statusText() {
   if (S.mode === 'loading') return ['Connecting…', 'wait'];
   if (S.mode === 'firebase' && S.auth !== 'ok') return ['Signed out', 'local'];
   if (S.mode === 'local') return ['This device only', 'local'];
-  if (S.stale) return ["Can't reach the server", 'warn'];
   if (S.readOnly) return ['View only', 'warn'];
-  return ['Synced', 'ok'];
+  if (S.offline) return [S.saving ? 'Offline · will save when back online' : 'Offline', 'warn'];
+  if (S.saveFailed) return ["Last change didn't save", 'err'];
+  if (S.saving) return ['Saving…', 'wait'];
+  if (S.stale) return ["Can't reach the server", 'warn'];
+  return ['All changes saved', 'ok'];
 }
-const setStatus = el => { const [t, k] = statusText(); el.textContent = t; el.dataset.k = k; el.title = k === 'local' ? 'Changes are saved in this browser only' : ''; };
+const STATUS_ICON = { ok: 'check', warn: 'info', err: 'info' };
+const clock = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const setStatus = el => {
+  if (!el) return;
+  const [t, k] = statusText();
+  el.innerHTML = (STATUS_ICON[k] ? icon(STATUS_ICON[k]) : '<i class="dot"></i>') + `<span class="lbl">${t}</span>`;
+  el.dataset.k = k;
+  el.title = k === 'local' ? 'Changes are saved in this browser only'
+    : k === 'ok' ? `Saved to the server${S.savedAt ? ' at ' + clock(S.savedAt) : ''}. Every change saves on its own.`
+    : k === 'err' ? 'The server refused the last change. Try it again, or reload the page.'
+    : t;
+  el.setAttribute('aria-label', t);
+};
+onStatus(() => { setStatus(document.getElementById('twStatus')); setStatus(document.getElementById('lvSync')); });
 
 function copyLink(btn, url) {
   navigator.clipboard.writeText(url).then(() => flashLabel(btn, 'Link copied'), () => flashLabel(btn, 'Copy blocked by the browser'));
